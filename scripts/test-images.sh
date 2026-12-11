@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Runs the built images the way OpenShift does (arbitrary user ID, read-only
+# root, no capabilities) and checks them over HTTPS.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+engine=${ENGINE:-podman}
+version=$(cat VERSION)
+uid=1000660000
+work=$PWD/.dev/image-test
+api=split-brain-test-api
+web=split-brain-test-web
+started=()
+
+fail() {
+    echo "image test failed: $1" >&2
+    for name in ${started[@]+"${started[@]}"}; do $engine logs "$name" >&2 || true; done
+    exit 1
+}
+cleanup() {
+    for name in ${started[@]+"${started[@]}"}; do $engine rm -f "$name" >/dev/null 2>&1 || true; done
+    rm -rf "$work"
+}
+trap cleanup EXIT
+
+mkdir -p .dev
+chmod 700 .dev
+scripts/dev-cert.sh "$work/tls"
+
+start() { # name image [extra arguments]
+    local name=$1 image=$2
+    shift 2
+    $engine run -d --name "$name" --platform linux/amd64 --user "$uid:0" --read-only \
+        --cap-drop all --security-opt no-new-privileges -p 127.0.0.1::8443 \
+        -v "$work/tls:/etc/split-brain/tls:ro" "$@" "$image:$version" >/dev/null
+    started+=("$name")
+}
+url() { echo "https://localhost:$($engine port "$1" 8443/tcp | head -1 | sed 's/.*://')"; }
+get() { curl -fsS --max-time 10 --cacert "$work/tls/tls.crt" "$@"; }
+wait_for() {
+    local tries=0
+    until get -o /dev/null "$1" 2>/dev/null; do
+        ((++tries < 60)) || fail "no answer from $1"
+        sleep 1
+    done
+}
+
+for image in split-brain-api split-brain-web; do
+    platform=$($engine image inspect -f '{{.Os}}/{{.Architecture}}' "$image:$version")
+    [[ $platform == linux/amd64 ]] || fail "$image is $platform"
+done
+
+start $api split-brain-api \
+    -e SPLIT_BRAIN_TLS_CERT=/etc/split-brain/tls/tls.crt \
+    -e SPLIT_BRAIN_TLS_KEY=/etc/split-brain/tls/tls.key
+start $web split-brain-web --tmpfs /tmp -e SPLIT_BRAIN_CERT_CHECK_SECONDS=1
+
+api_url=$(url $api)
+web_url=$(url $web)
+wait_for "$api_url/api/v1/health"
+wait_for "$web_url/healthz"
+
+[[ $(get "$api_url/api/v1/health") == '{"status":"ok"}' ]] || fail "unexpected health body"
+page=$(get "$web_url/")
+[[ $page == *'<title>Split Brain</title>'* ]] || fail "no index page"
+[[ $(get "$web_url/some/deep/link") == "$page" ]] || fail "no single-page fallback"
+headers=$(get -D - -o /dev/null "$web_url/")
+grep -qi '^content-security-policy:' <<<"$headers" || fail "no security policy"
+asset=$(grep -o '/assets/[^"]*\.js' <<<"$page")
+get -o /dev/null "$web_url$asset" || fail "script not served"
+for name in $api $web; do
+    [[ $($engine exec "$name" id -u) == "$uid" ]] || fail "$name is not running as $uid"
+done
+
+# Replace the certificate, as OpenShift does, and expect both to pick it up
+# (the API checks once a minute).
+scripts/dev-cert.sh "$work/tls"
+echo "Waiting for both services to load a replaced certificate..."
+tries=0
+until get -o /dev/null "$api_url/api/v1/health" 2>/dev/null &&
+    get -o /dev/null "$web_url/healthz" 2>/dev/null; do
+    ((++tries < 90)) || fail "replaced certificate not picked up"
+    sleep 1
+done
+
+for name in $api $web; do
+    $engine stop -t 30 "$name" >/dev/null
+    code=$($engine inspect -f '{{.State.ExitCode}}' "$name")
+    [[ $code == 0 ]] || fail "$name exited with $code on stop"
+done
+
+echo "image tests passed"

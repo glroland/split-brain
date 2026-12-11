@@ -1,0 +1,29 @@
+{{- $host := required "route.host must be set" .Values.route.host }}
+{{- range $component, $path := dict "api" "/api" "web" "/" }}
+{{- $tls := index $.Values.tls $component }}
+{{- if and $tls.existingSecret (not $tls.destinationCACertificate) }}
+{{- fail (printf "tls.%s.destinationCACertificate must be set with tls.%s.existingSecret" $component $component) }}
+{{- end }}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "split-brain.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "split-brain.labels" (dict "root" $ "component" $component) | nindent 4 }}
+spec:
+  host: {{ $host | quote }}
+  path: {{ $path }}
+  to:
+    kind: Service
+    name: {{ include "split-brain.fullname" $ }}-{{ $component }}
+  port:
+    targetPort: https
+  tls:
+    termination: reencrypt
+    insecureEdgeTerminationPolicy: None
+    {{- with $tls.destinationCACertificate }}
+    destinationCACertificate: |
+      {{- . | nindent 6 }}
+    {{- end }}
+{{- end }}

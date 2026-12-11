@@ -167,6 +167,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 
 | Method and path | Purpose | Needs |
 | --- | --- | --- |
+| `GET /health` | Whether the API is running | None |
 | `GET /me` | Who you are and your domains | Sign-in |
 | `GET, POST /domains`, `PATCH /domains/{d}` | List, create, rename, set colour, archive | System admin (list: own domains) |
 | `GET, PUT, DELETE /domains/{d}/members` | Manage roles | Domain or system admin |
@@ -190,6 +191,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 
 - Updates must send the version tag they read (`If-Match`). A stale markdown save is merged when possible; overlapping changes return status 409 with the starting, current and submitted versions. Other types refuse a stale tag with status 412.
 - A section is addressed by its heading path, with a number added when headings repeat.
+- `/health` needs no sign-in, because OpenShift probes cannot sign in. Without sign-in it returns only a status, so it never reveals anything about domains.
 - Errors use one standard JSON shape (problem details), and long lists are paged by cursor.
 - The OpenAPI description is generated from the code.
 
@@ -280,7 +282,7 @@ The chart deploys:
 
 - **API:** one instance with a persistent volume for the domain root.
 - **Web:** a small static web server.
-- **Routes:** HTTPS only. Routes re-encrypt, so traffic to each service is also HTTPS, using certificates that OpenShift or you supply. By default the services use OpenShift's service certificates; Split Brain issues none.
+- **Routes:** HTTPS only. The web app and API share one host name: the `/api` path goes to the API and everything else to the web app, so the browser needs no cross-origin access. Routes re-encrypt, so traffic to each service is also HTTPS, using certificates that OpenShift or you supply. By default the services use OpenShift's service certificates; Split Brain issues none.
 - **Settings:** the Keycloak address, realm and client names as chart values, and secrets from existing Kubernetes secrets.
 
 **Backups** run on a schedule inside the API and are the only data sent off the system.
@@ -295,11 +297,11 @@ The chart deploys:
 
 **Restore** is a command in the API image that restores one domain or the whole system. For encrypted backups you supply the private key when you run it. It applies the removal list before the domain is opened again, and the test suite restores a backup on every run.
 
-**Backup status** shows on the admin screen and in the health endpoint: the last success for each domain and any failure since. A failed backup does not mark the API unhealthy, so OpenShift will not restart it for that.
+**Backup status** shows on the admin screen and in the health endpoint: the last success for each domain and any failure since. The health endpoint includes these details only for a signed-in system admin. A failed backup does not mark the API unhealthy, so OpenShift will not restart it for that.
 
 Tests run against a throwaway Keycloak container. They include every cell of the permissions table and attempts to reach across domains.
 
-**Local development:** `make dev` runs the API, web app and a throwaway Keycloak on your machine, without OpenShift.
+**Local development:** `make dev` runs the API, web app and a throwaway Keycloak on your machine, without OpenShift. It uses HTTPS with a self-signed certificate made for local use, and the upstream Keycloak image of the same minor version, because the Red Hat image needs a Red Hat registry login.
 
 **Images** are always built for `linux/amd64`, including on a Mac with Apple silicon.
 

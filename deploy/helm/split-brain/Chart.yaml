@@ -1,0 +1,7 @@
+apiVersion: v2
+name: split-brain
+description: Split Brain on OpenShift
+type: application
+# `make release` sets both from the VERSION file.
+version: 0.1.0
+appVersion: "0.1.0"

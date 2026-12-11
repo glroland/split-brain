@@ -1,0 +1,43 @@
+{{- define "split-brain.fullname" -}}
+{{- if contains "split-brain" .Release.Name -}}
+{{- .Release.Name | trunc 50 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "split-brain-%s" .Release.Name | trunc 50 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Call with (dict "root" $ "component" "api"). */}}
+{{- define "split-brain.selectorLabels" -}}
+app.kubernetes.io/name: split-brain-{{ .component }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+{{- end -}}
+
+{{- define "split-brain.labels" -}}
+{{ include "split-brain.selectorLabels" . }}
+app.kubernetes.io/part-of: split-brain
+app.kubernetes.io/version: {{ .root.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
+{{- end -}}
+
+{{- define "split-brain.image" -}}
+{{ .root.Values.image.registry }}/{{ .root.Values.image.repository }}/split-brain-{{ .component }}:{{ .root.Values.image.tag | default .root.Chart.AppVersion }}
+{{- end -}}
+
+{{- define "split-brain.tlsSecret" -}}
+{{ (index .root.Values.tls .component).existingSecret | default (printf "%s-%s-tls" (include "split-brain.fullname" .root) .component) }}
+{{- end -}}
+
+{{/* No runAsUser: OpenShift assigns the user ID. */}}
+{{- define "split-brain.podSecurityContext" -}}
+runAsNonRoot: true
+seccompProfile:
+  type: RuntimeDefault
+{{- end -}}
+
+{{- define "split-brain.containerSecurityContext" -}}
+allowPrivilegeEscalation: false
+readOnlyRootFilesystem: true
+capabilities:
+  drop: [ALL]
+{{- end -}}

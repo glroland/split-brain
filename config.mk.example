@@ -1,0 +1,8 @@
+# Copy to config.mk (not committed) and set your own values.
+REGISTRY  = registry.example.com
+# The organisation or project in the registry that holds the images.
+PROJECT   = split-brain
+# The OpenShift project that `make deploy` installs into.
+NAMESPACE = split-brain
+# Container tool.
+ENGINE    = podman

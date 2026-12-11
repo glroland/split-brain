@@ -1,0 +1,6 @@
+{
+  "realm": "split-brain",
+  "enabled": true,
+  "sslRequired": "all",
+  "accessTokenLifespan": 300
+}

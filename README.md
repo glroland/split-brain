@@ -1,0 +1,40 @@
+# Split Brain
+
+A place for notes that you and your AI agents both read and write. See the
+[requirements](docs/requirements.md) and [design](docs/design.md). So far only
+the first build step exists: a health check, served end to end over HTTPS.
+
+## Run locally
+
+You need Rust (stable), Node 22.12 or later, Podman and openssl.
+
+```sh
+make dev
+```
+
+This serves the web app at <https://localhost:5173>, the API at
+<https://localhost:8443/api/v1/health> and a throwaway Keycloak at
+<https://localhost:8444>. Your browser will warn about the self-signed local
+certificate. Press Ctrl-C to stop.
+
+## Test
+
+```sh
+make test          # lint, unit tests, API tests over TLS, chart checks (needs Helm)
+make test-images   # build the amd64 images and run them as OpenShift would
+```
+
+## Deploy to OpenShift
+
+1. Copy `config.mk.example` to `config.mk` and set your registry, project and
+   namespace.
+2. Copy `deploy/values.local.yaml.example` to `deploy/values.local.yaml` and set
+   the host name.
+3. Sign in with `podman login <registry>` and `oc login`.
+4. `make images push`, then `make deploy`.
+
+If the registry needs credentials to pull, create a pull secret in the
+namespace and name it under `image.pullSecrets` in your values file.
+
+`make release` runs every test, pushes the images, packages the chart into
+`dist/` and creates a local git tag for the version in `VERSION`.

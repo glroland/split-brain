@@ -1,0 +1,19 @@
+{{- if not .Values.api.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "split-brain.fullname" . }}-data
+  labels:
+    {{- include "split-brain.labels" (dict "root" $ "component" "api") | nindent 4 }}
+  annotations:
+    # Uninstalling the chart must not delete your documents.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.api.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.api.persistence.size }}
+{{- end }}

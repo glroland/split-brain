@@ -1,0 +1,17 @@
+# Local settings and secrets
+/config.mk
+/deploy/values.local.yaml
+/.dev/
+.env
+*.pem
+*.key
+*.crt
+
+# Build output
+/dist/
+/api/target/
+/web/node_modules/
+/web/dist/
+*.tsbuildinfo
+
+.DS_Store

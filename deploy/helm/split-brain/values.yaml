@@ -1,0 +1,51 @@
+# Copy what you need to change into deploy/values.local.yaml (not committed).
+
+image:
+  registry: registry.example.com
+  repository: split-brain
+  # Empty means the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+  # Names of existing pull secrets, as [{name: ...}].
+  pullSecrets: []
+
+route:
+  # Required. The web app and the API share this host name, with /api going to
+  # the API. The router's own certificate is presented to browsers.
+  host: ""
+
+# Used from step 2 (sign-in) on.
+keycloak:
+  url: https://keycloak.example.com
+  realm: split-brain
+  apiClientId: split-brain-api
+  webClientId: split-brain-web
+
+api:
+  persistence:
+    # Set existingClaim to use a volume you created yourself.
+    existingClaim: ""
+    size: 5Gi
+    # Empty means the cluster's default. Must be block storage.
+    storageClass: ""
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 512Mi }
+
+web:
+  replicas: 1
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# By default OpenShift issues the certificate for each service. To supply your
+# own, name a kubernetes.io/tls secret and give the CA certificate (PEM) that
+# the router needs to trust it. The certificate must be valid for
+# <service>.<namespace>.svc.
+tls:
+  api:
+    existingSecret: ""
+    destinationCACertificate: ""
+  web:
+    existingSecret: ""
+    destinationCACertificate: ""

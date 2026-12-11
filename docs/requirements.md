@@ -251,7 +251,7 @@ Durability and portability matter most; the speed and size figures are proposed 
 | Open formats | Markdown with a standard header; media in common formats; extracted text saved alongside |
 | Rebuild | Search and link indexes can be deleted and rebuilt from the files with no loss |
 | Backup | Automatic copies off the server at least daily (proposed), with a tested restore |
-| Security | HTTPS required for every connection, authentication on every request, revocable agent credentials |
+| Security | HTTPS required for every connection, authentication on every request except the health check, revocable agent credentials |
 | Content safety | Imported and agent-written content is treated as data, never as instructions |
 | Privacy | Outside AI services are off for each domain until you enable them |
 | Operations | Versioned API, logging and health checks |

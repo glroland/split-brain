@@ -1,0 +1,69 @@
+{{- $ctx := dict "root" $ "component" "api" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "split-brain.fullname" . }}-api
+  labels:
+    {{- include "split-brain.labels" $ctx | nindent 4 }}
+spec:
+  # Always one: git needs a single writer per repository.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "split-brain.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "split-brain.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "split-brain.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: api
+          image: {{ include "split-brain.image" $ctx | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "split-brain.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: https
+              containerPort: 8443
+          env:
+            - name: SPLIT_BRAIN_TLS_CERT
+              value: /etc/split-brain/tls/tls.crt
+            - name: SPLIT_BRAIN_TLS_KEY
+              value: /etc/split-brain/tls/tls.key
+            - name: SPLIT_BRAIN_KEYCLOAK_URL
+              value: {{ .Values.keycloak.url | quote }}
+            - name: SPLIT_BRAIN_KEYCLOAK_REALM
+              value: {{ .Values.keycloak.realm | quote }}
+            - name: SPLIT_BRAIN_API_CLIENT_ID
+              value: {{ .Values.keycloak.apiClientId | quote }}
+            - name: SPLIT_BRAIN_WEB_CLIENT_ID
+              value: {{ .Values.keycloak.webClientId | quote }}
+          readinessProbe:
+            httpGet: { path: /api/v1/health, port: https, scheme: HTTPS }
+          livenessProbe:
+            httpGet: { path: /api/v1/health, port: https, scheme: HTTPS }
+            initialDelaySeconds: 10
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/split-brain/tls
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/split-brain
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ include "split-brain.tlsSecret" $ctx }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.api.persistence.existingClaim | default (printf "%s-data" (include "split-brain.fullname" .)) }}

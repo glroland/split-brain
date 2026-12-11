@@ -1,0 +1,151 @@
+//! Calls a running API over real TLS.
+
+use std::{
+    net::{SocketAddr, TcpListener},
+    path::PathBuf,
+};
+
+use axum_server::Handle;
+use reqwest::{Certificate, Client, Method, StatusCode};
+use split_brain_api::{serve, tls};
+
+struct Server {
+    base: String,
+    address: SocketAddr,
+    dir: PathBuf,
+    certificate: tls::Certificate,
+    pem: String,
+    handle: Handle<SocketAddr>,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.handle.shutdown();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Writes a new throwaway certificate for localhost and returns it.
+fn write_certificate(dir: &std::path::Path) -> String {
+    let issued = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let pem = issued.cert.pem();
+    std::fs::write(dir.join("tls.crt"), &pem).unwrap();
+    std::fs::write(dir.join("tls.key"), issued.signing_key.serialize_pem()).unwrap();
+    pem
+}
+
+async fn start(name: &str) -> Server {
+    let dir = std::env::temp_dir().join(format!("split-brain-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pem = write_certificate(&dir);
+    let certificate = tls::Certificate::load(dir.join("tls.crt"), dir.join("tls.key"))
+        .await
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let handle = Handle::new();
+    tokio::spawn(serve(listener, certificate.config(), handle.clone()));
+    Server {
+        base: format!("https://localhost:{}", address.port()),
+        address,
+        dir,
+        certificate,
+        pem,
+        handle,
+    }
+}
+
+/// A client that trusts only the given certificate.
+fn client(pem: &str, address: SocketAddr) -> Client {
+    Client::builder()
+        .tls_certs_only([Certificate::from_pem(pem.as_bytes()).unwrap()])
+        .resolve("localhost", address)
+        .build()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn health_answers_over_https_without_sign_in() {
+    let server = start("health").await;
+    let response = client(&server.pem, server.address)
+        .get(format!("{}/api/v1/health", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value = response.json().await.unwrap();
+    assert_eq!(body, serde_json::json!({ "status": "ok" }));
+}
+
+#[tokio::test]
+async fn plain_http_is_not_served() {
+    let server = start("plain").await;
+    let result = reqwest::Client::builder()
+        .tls_certs_only([])
+        .build()
+        .unwrap()
+        .get(format!("http://{}/api/v1/health", server.address))
+        .send()
+        .await;
+    assert!(result.is_err(), "{result:?}");
+}
+
+#[tokio::test]
+async fn errors_are_problem_details() {
+    let server = start("errors").await;
+    let client = client(&server.pem, server.address);
+    for (method, path, status) in [
+        (Method::GET, "/api/v1/nothing", StatusCode::NOT_FOUND),
+        (
+            Method::POST,
+            "/api/v1/health",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+    ] {
+        let response = client
+            .request(method, format!("{}{path}", server.base))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+        let body: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(body["status"], status.as_u16());
+    }
+}
+
+#[tokio::test]
+async fn a_replaced_certificate_is_picked_up_without_a_restart() {
+    let mut server = start("reload").await;
+    assert!(!server.certificate.reload_if_changed().await.unwrap());
+
+    let new_pem = write_certificate(&server.dir);
+    assert!(server.certificate.reload_if_changed().await.unwrap());
+
+    let url = format!("{}/api/v1/health", server.base);
+    let response = client(&new_pem, server.address)
+        .get(&url)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let old = client(&server.pem, server.address).get(&url).send().await;
+    assert!(old.is_err(), "the old certificate is still being served");
+}
+
+#[tokio::test]
+async fn a_broken_replacement_keeps_the_old_certificate() {
+    let mut server = start("broken").await;
+    std::fs::write(server.dir.join("tls.crt"), "not a certificate").unwrap();
+    assert!(server.certificate.reload_if_changed().await.is_err());
+
+    let response = client(&server.pem, server.address)
+        .get(format!("{}/api/v1/health", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
