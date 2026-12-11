@@ -1,0 +1,317 @@
+# Split Brain: design, phase 1a
+
+## Key decisions
+
+The Split Brain backend is written in Rust, with one REST API process as the only writer of one git repository per domain. This covers phase 1a of the [requirements](requirements.md), and it avoids choices that would block later phases.
+
+| Area | Choice | Why |
+| --- | --- | --- |
+| Language | Rust, with the axum web framework | One language for API, MCP and later co-editing |
+| Git | libgit2 through the git2 library | Mature, with no git program to shell out to |
+| Index and state | SQLite files, with FTS5 for word search | Nothing extra to run, and each domain keeps its own files |
+| Web app | TypeScript, React and the CodeMirror 6 editor | Live preview now, co-editing bindings later |
+| Sign-in | Your existing Keycloak, using OpenID Connect | Required by the requirements |
+| Deployment | Containers on OpenShift through Helm | Required by the requirements |
+
+**Why Rust.** The co-editing library [Yrs](https://github.com/y-crdt/y-crdt) is the Rust port of Yjs, and MCP has an [official Rust SDK](https://github.com/modelcontextprotocol/rust-sdk). Go would be quicker to learn and write, but co-editing would likely need a second language.
+
+## Architecture
+
+Every client goes through the REST API over HTTPS, so permissions are enforced in one place.
+
+```mermaid
+flowchart TB
+    accTitle: The REST API is the only writer of domain data
+    web["Web app<br/>runs in your browser"] --> api
+    apps["Your apps and agents<br/>own Keycloak credentials"] --> api
+    later["MCP server, iOS app<br/>phases 1b and 2"] --> api
+    api["<b>REST API (one instance)</b><br/>permissions, saving, history, search"]
+    api --> kc["Keycloak<br/>already installed"]
+    api --> dom["<b>One directory per domain</b><br/>git repository: documents and history<br/>state database: roles, audit, changes<br/>index database: search and links, rebuildable"]
+    api --> sys["<b>System database</b><br/>list of domains<br/>registered agents<br/>system audit"]
+```
+
+The API runs as a single instance because git needs one writer per repository. That is enough for this scale, at the cost of a short outage during upgrades.
+
+## Domains and documents
+
+A domain is one directory, so it can be backed up, exported or removed on its own.
+
+```
+<root>/
+  system.db              domains, registered agents, system audit
+  domains/<domain-id>/
+    repo/                git repository holding the documents
+    blobs/               older versions of large files (phase 1b)
+    state.db             roles, audit, change log (back up)
+    index.db             search and links (can be rebuilt)
+```
+
+Documents sit in folders you choose inside `repo/`, with readable file names. Each markdown file carries its metadata in a header:
+
+```yaml
+---
+id: 019f3a7c-...        # permanent, never changes
+type: markdown
+title: Storage decision
+tags: [architecture]
+status: unreviewed      # optional: unreviewed, verified, stale, superseded
+source: onenote         # optional
+created: 2026-12-10T14:02:00Z
+created_by: user:8c1f...
+updated: 2026-12-11T09:15:00Z
+updated_by: agent:research-bot
+---
+```
+
+Users can add their own fields, which are preserved untouched.
+
+Links are ordinary relative markdown links, so they work in any viewer. When a document is renamed or moved, the API rewrites the links pointing to it in the same commit. The editor offers `[[` autocomplete and inserts a normal link.
+
+### Paths, archiving and upgrades
+
+- **Paths:** the API accepts only relative paths that stay inside `repo/`. It rejects `..`, anything under `.git`, symbolic links and names reserved for companion files.
+- **Archived domain:** read-only, left out of search and hidden from the domain list, until a system admin restores it.
+- **Upgrades:** each database records its schema version and each domain its document format version. The API migrates them at startup, after taking a backup.
+
+### Other file types (phase 1b)
+
+Markdown carries its metadata in its own header. Every other type has a companion file beside it, and the file itself is never modified.
+
+```
+repo/projects/house/
+  floorplan.jpg              the file, unchanged
+  floorplan.jpg.meta.yaml    its metadata
+```
+
+```yaml
+id: 019f3b21-...
+type: image
+title: Ground floor plan
+tags: [house]
+created: 2026-12-10T14:02:00Z
+created_by: user:8c1f...
+updated: 2026-12-10T14:02:00Z
+updated_by: user:8c1f...
+media_type: image/jpeg
+size: 2481337
+sha256: 9b74c9...
+```
+
+- The companion uses the same fields as a markdown header, plus media type, size and checksum.
+- The app treats the pair as one document. Rename, move, delete and permanent removal act on both.
+- The companion keeps the full file name, so `floorplan.jpg` and `floorplan.png` do not collide.
+- Small text files such as JSON are committed to git directly, with a companion file.
+- Large files keep their current version at the normal path, excluded from git. Older versions are kept in `blobs/`, named by checksum, and the committed companion records which one each revision used.
+
+### Automatic merge (phase 1a)
+
+When a markdown save is based on an older version, the API merges it using libgit2's three-way file merge. The starting version comes from git history.
+
+- The body is merged line by line. Changes to the same or adjacent lines count as a conflict.
+- The header is merged field by field. Tag additions and removals from both sides are combined, and `updated` fields are set by the API.
+- Two different values for the same field are a conflict.
+- A merged save is one ordinary commit, marked as merged, and the response returns the merged document so the caller can check it.
+- If the starting version is no longer available, the save is refused.
+
+## Saving, history, search and removal
+
+Every save is one git commit, made while holding a lock for that domain.
+
+1. Check who is calling and their role in the domain.
+2. Take the domain's write lock.
+3. Compare the caller's version tag with the current file. If it is out of date, try an automatic merge, and refuse the save if the changes overlap.
+4. Write the file safely (temporary file, then rename) and commit it.
+5. Record the change and update the index.
+6. Return the new version tag.
+
+The commit names the actor as author, with trailers for document ID, change type, optional reason and the app used on their behalf. History is therefore readable with plain git.
+
+- **Recovery:** on startup the API discards half-written files and replays any commits missing from the change log and index.
+- **Grouping:** every save stays a commit; the history view groups saves by one author within 5 minutes.
+- **Delete and restore:** deleting commits the file's removal. Restoring brings it back from history with the same ID.
+- **Search:** a full-text index per domain, filtered by tag, type, status and date.
+- **Change list:** each change gets a sequence number in `state.db`. Phase 1b's "changes since" uses it as the bookmark, so it survives history rewrites.
+
+**Permanent removal** rewrites the repository history to drop every path the document has had, then prunes the unreachable data. It also removes index entries and blanks titles in the change log. A removal list in `system.db` and a copy on the backup share are reapplied after any restore, so old backups cannot bring the item back. The list holds IDs only.
+
+## Sign-in and permissions
+
+Keycloak says who is calling, and the API decides what they may do. The API needs no administrative access to Keycloak.
+
+You set up these in your Keycloak once:
+
+| Keycloak client | Kind | Used by |
+| --- | --- | --- |
+| `split-brain-api` | The audience for tokens; defines the `split-brain-system-admin` role | REST API |
+| `split-brain-web` | Public, authorization code with PKCE | Web app |
+| One per agent or app | Confidential, with its own credentials | Your agents and apps |
+
+Names use the `split-brain` prefix so they are easy to pick out in a shared Keycloak. Agent and app clients are named `split-brain-agent-<name>`, and later phases add `split-brain-mcp` and `split-brain-ios`.
+
+The API checks each token's signature, issuer, audience and expiry. Access tokens should live no longer than 5 minutes, so a disabled account stops working quickly.
+
+- **Roles** live in each domain's `state.db` and are checked on every request, so changes apply at once.
+- **Adding a person:** an admin grants a role by email. It binds to their Keycloak identity at first sign-in, using a verified email only.
+- **Agents:** a system admin registers the agent's client ID, then domain admins grant it read or read/write.
+- **Acting for a user:** when a registered app signs a user in, it gets the lower of the app's role and the user's role. The web app gets the user's full role. Unregistered apps are refused.
+- **Separation:** a domain you cannot access looks the same as one that does not exist.
+
+Phase 1b's MCP server will use Keycloak's [standard token exchange](https://www.keycloak.org/securing-apps/token-exchange) to call the API for its caller.
+
+The API records the **user or agent** and the **calling client** separately from the start. Token exchange makes the MCP server the client, so the MCP server also forwards the original token. The API verifies both, requires them to name the same user or agent, and applies the original client's limits. It accepts a forwarded token only from `split-brain-mcp`.
+
+## REST API
+
+Content routes always name the domain, so the permission check cannot be skipped by accident. All paths start with `/api/v1`, and `{d}` is a domain.
+
+| Method and path | Purpose | Needs |
+| --- | --- | --- |
+| `GET /me` | Who you are and your domains | Sign-in |
+| `GET, POST /domains`, `PATCH /domains/{d}` | List, create, rename, set colour, archive | System admin (list: own domains) |
+| `GET, PUT, DELETE /domains/{d}/members` | Manage roles | Domain or system admin |
+| `GET, POST /domains/{d}/documents` | List and create | Read; read/write to create |
+| `GET, PUT, DELETE …/documents/{id}` | Read, replace, delete | Read; read/write to change |
+| `GET, PUT …/documents/{id}/sections/{path}` | Read or replace one section | Read; read/write to change |
+| `POST …/documents/{id}/move` | Rename or move within the domain | Read/write |
+| `GET …/documents/{id}/revisions` | History and differences | Read |
+| `POST …/documents/{id}/restore` | Restore a version or deleted item | Read/write |
+| `GET …/documents/{id}/backlinks` | Documents linking here | Read |
+| `DELETE …/documents/{id}/permanent` | Permanent removal | Domain admin |
+| `GET /domains/{d}/search` | Search by words, tags or both, with filters | Read |
+| `GET /domains/{d}/tags` | Tags with document counts, filtered by prefix | Read |
+| `PATCH …/documents/{id}/tags` | Add or remove tags | Read/write |
+| `GET /domains/{d}/trash` | Deleted documents | Read |
+| `GET /domains/{d}/changes` | Change list by date and author | Domain admin |
+| `GET /domains/{d}/audit`, `GET /audit` | Role and domain changes | Domain admin, system admin |
+| `GET, POST /agents` | Registered agents and apps | System admin |
+| `PATCH, DELETE /agents/{id}` | Disable or remove an agent | System admin |
+| `GET /domains/{d}/folders` | Browse folders and their documents | Read |
+
+- Updates must send the version tag they read (`If-Match`). A stale markdown save is merged when possible; overlapping changes return status 409 with the starting, current and submitted versions. Other types refuse a stale tag with status 412.
+- A section is addressed by its heading path, with a number added when headings repeat.
+- Errors use one standard JSON shape (problem details), and long lists are paged by cursor.
+- The OpenAPI description is generated from the code.
+
+## Tags and MCP tools
+
+Each domain's tags come from its own documents, so there is no shared list to leak between domains.
+
+- Tags are stored in each document's header and indexed in that domain's `index.db`.
+- They are saved in lower case with hyphens for spaces, so `AI Agents` and `ai-agents` are one tag.
+- A tag exists while a document uses it. Deleted documents do not count.
+- Adding or removing a tag is an ordinary commit. It applies to the current version, so a caller need not rewrite the document.
+- Search takes `q`, any number of `tag` values and `match=any` or `all` (default `all`). `q` is optional.
+
+**The MCP server is stateless.** It uses Streamable HTTP with no sessions and keeps nothing between requests.
+
+- Every request carries its own token and is authenticated on its own.
+- It exchanges that token for an API token during the request and stores neither.
+- Any instance can serve any request, so it can run several copies and restart freely.
+- The server never pushes to a client. Agents ask for new changes and notices when they want them.
+
+The MCP server (phase 1b) calls the same API:
+
+| MCP tool | Does |
+| --- | --- |
+| `list_domains` | Domains the caller can access |
+| `list_tags` | Tags in a domain with counts, filtered by prefix |
+| `search` | Words, tags or both, with filters |
+| `get_document` | Read a document or one section |
+| `create_document` | Create a document, with tags |
+| `update_document` | Replace a document or one section |
+| `update_tags` | Add or remove tags |
+| `get_links` | Links and backlinks |
+| `get_history` | Revisions of a document |
+
+## Web app
+
+A single-page app that uses only the public REST API.
+
+| Screen | Does |
+| --- | --- |
+| Browse | Folder tree, document view, backlinks |
+| Edit | Markdown with live preview, `[[` link autocomplete, autosave after a pause |
+| History | Revisions, differences, restore |
+| Search | Words plus filters, within the current domain |
+| Trash | Restore, or permanently remove if you are a domain admin |
+| Admin | Domains, members, agents, change list, audit |
+
+- **Domain always visible:** each domain has its own colour and name on screen, so work notes do not land in personal.
+- **Conflicts:** a merged save says so; an overlapping one shows both versions and keeps your text until you choose.
+- **Safety:** rendered content is sanitised and a content security policy blocks injected scripts.
+- **Phone and tablet:** layouts adapt for iPhone and iPad.
+- Tokens are held in memory, not in browser storage.
+
+## Target environment
+
+Split Brain runs on your OpenShift cluster and uses your existing Keycloak.
+
+| Item | Setting |
+| --- | --- |
+| Cluster | OpenShift on amd64 (x86) nodes |
+| Container registry | Quay at `registry.example.com` (placeholder), configurable |
+| Keycloak | Red Hat build 26.6.9 (`26.6.9.redhat-00002`), with a configurable realm |
+| Backups | A configurable NFS or SMB file share |
+
+- **Security restrictions:** images run as a non-root user with an arbitrary ID and listen on unprivileged ports, so the default OpenShift policy applies.
+- **Live data:** domain directories are local to the system, on a block storage volume attached to the API. Only backups go to the remote file share.
+- **Backup share:** the chart takes the server, path and credentials as values and mounts the share as a volume. A cluster administrator may need to create it, and SMB needs the SMB CSI driver installed.
+- **Certificates:** if Keycloak or the registry uses a private certificate authority, its certificate is a chart value.
+
+## Repository, build and deployment
+
+One code repository holds every module, separate from the domain data.
+
+```
+api/                      Rust service
+web/                      TypeScript web app
+mcp/                      phase 1b
+ios/                      phase 2
+deploy/helm/split-brain/
+Makefile                  build, test, release, deploy
+```
+
+Container images are `split-brain-api`, `split-brain-web` and later `split-brain-mcp`. Rust crates, the Helm chart and Kubernetes resources use the same prefix.
+
+Each module has its own Makefile, and the root one calls them. `make release` tags the version, pushes container images and packages the Helm chart.
+
+The chart deploys:
+
+- **API:** one instance with a persistent volume for the domain root.
+- **Web:** a small static web server.
+- **Routes:** HTTPS only. Routes re-encrypt, so traffic to each service is also HTTPS, using certificates that OpenShift or you supply. By default the services use OpenShift's service certificates; Split Brain issues none.
+- **Settings:** the Keycloak address, realm and client names as chart values, and secrets from existing Kubernetes secrets.
+
+**Backups** run on a schedule inside the API and are the only data sent off the system.
+
+- One zip per domain, plus one for `system.db`, so domains stay separate. A domain's zip holds its repository, databases and large files.
+- Each name carries a UTC timestamp, such as `split-brain-<domain-id>-20261210T020000Z.zip`.
+- Writes to a domain pause only while a consistent copy is taken. Zipping and copying happen afterwards.
+- If an encryption key is configured, the zip is encrypted with [age](https://github.com/FiloSottile/age) and ends in `.zip.age`. Otherwise it is a plain zip.
+- The configured key is the public key, so the server cannot decrypt backups. Keep the private key elsewhere: without it, encrypted backups cannot be restored.
+- A file is given its final name only after it has been fully written to the share.
+- Old backups are deleted after a configurable period (default 30 days).
+
+**Restore** is a command in the API image that restores one domain or the whole system. For encrypted backups you supply the private key when you run it. It applies the removal list before the domain is opened again, and the test suite restores a backup on every run.
+
+**Backup status** shows on the admin screen and in the health endpoint: the last success for each domain and any failure since. A failed backup does not mark the API unhealthy, so OpenShift will not restart it for that.
+
+Tests run against a throwaway Keycloak container. They include every cell of the permissions table and attempts to reach across domains.
+
+**Local development:** `make dev` runs the API, web app and a throwaway Keycloak on your machine, without OpenShift.
+
+**Images** are always built for `linux/amd64`, including on a Mac with Apple silicon.
+
+## Build order
+
+Each step ends with something deployed and tested. Requirement numbers refer to the [requirements](requirements.md).
+
+| Step | Builds | Requirements |
+| --- | --- | --- |
+| 1 | Repository, Makefiles, containers, Helm, health check over HTTPS | D1–D5, D7, D9–D11 |
+| 2 | Sign-in, domains, roles, agents, permission tests | F1–F7, F18–F21, F47 |
+| 3 | Documents, metadata, commits, version tags | F12, F13, F22–F26, F31, F35, F38, F43, F44, F46, F85, F88 |
+| 4 | Links, sections, search, index rebuild | F24, F32, F36, F77–F79 |
+| 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
+| 6 | Web app | F51, F66, F67 |
