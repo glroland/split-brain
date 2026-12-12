@@ -7,12 +7,16 @@ PROJECT  ?= split-brain
 CHART    := deploy/helm/split-brain
 VALUES   := deploy/values.local.yaml
 MODULES  := api web
-export ENGINE
+API_PORT ?= 8443
+WEB_PORT ?= 5173
+export ENGINE API_PORT WEB_PORT
 
-.PHONY: help build test lint images push test-images chart-test package release deploy dev clean check-registry
+.PHONY: help build test lint images push test-images chart-test package release deploy dev run-api run-web clean check-registry
 
 help:
-	@echo "make dev          run the API, web app and Keycloak locally"
+	@echo "make run-api      run the API locally over plain HTTP (port $(API_PORT))"
+	@echo "make run-web      run the web app locally over plain HTTP (port $(WEB_PORT))"
+	@echo "make dev          run both, plus a throwaway Keycloak"
 	@echo "make build        compile every module"
 	@echo "make test         lint and test every module and the chart"
 	@echo "make images       build the linux/amd64 container images"
@@ -61,3 +65,9 @@ deploy: check-registry
 
 dev:
 	scripts/dev.sh
+
+run-api:
+	@scripts/run.sh api
+
+run-web:
+	@scripts/run.sh web

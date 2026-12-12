@@ -7,6 +7,7 @@ engine=${ENGINE:-podman}
 keycloak_image=quay.io/keycloak/keycloak:26.6.4
 keycloak_name=split-brain-dev-keycloak
 tls=$root/.dev/tls
+export API_PORT=${API_PORT:-8443} WEB_PORT=${WEB_PORT:-5173} DEV_TLS=1
 
 mkdir -p .dev
 chmod 700 .dev
@@ -41,17 +42,9 @@ $engine run -d --rm --name "$keycloak_name" -p 127.0.0.1:8444:8443 \
     --https-certificate-key-file=/opt/split-brain/tls.key >/dev/null
 keycloak_started=1
 
-SPLIT_BRAIN_LISTEN=127.0.0.1:8443 \
-    SPLIT_BRAIN_TLS_CERT=$tls/tls.crt \
-    SPLIT_BRAIN_TLS_KEY=$tls/tls.key \
-    api/target/debug/split-brain-api &
+scripts/run.sh api &
 pids+=($!)
-
-(
-    cd web
-    SPLIT_BRAIN_DEV_TLS_CERT=$tls/tls.crt SPLIT_BRAIN_DEV_TLS_KEY=$tls/tls.key \
-        NODE_EXTRA_CA_CERTS=$tls/tls.crt exec node_modules/.bin/vite
-) &
+scripts/run.sh web &
 pids+=($!)
 
 running() {
@@ -68,15 +61,15 @@ wait_for() {
         sleep 1
     done
 }
-wait_for https://localhost:5173/api/v1/health
+wait_for https://localhost:$WEB_PORT/api/v1/health
 wait_for https://localhost:8444/realms/split-brain/.well-known/openid-configuration
 
 cat <<MESSAGE
 
 Split Brain is running. Press Ctrl-C to stop.
 
-  Web app   https://localhost:5173
-  API       https://localhost:8443/api/v1/health
+  Web app   https://localhost:$WEB_PORT
+  API       https://localhost:$API_PORT/api/v1/health
   Keycloak  https://localhost:8444  (admin password in .dev/keycloak.env)
 
 Your browser will warn about the local certificate ($tls/tls.crt).

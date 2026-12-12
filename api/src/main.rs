@@ -1,7 +1,11 @@
 use std::{net::TcpListener, process::ExitCode};
 
 use axum_server::Handle;
-use split_brain_api::{SHUTDOWN_GRACE, config::Config, serve, tls};
+use split_brain_api::{
+    SHUTDOWN_GRACE,
+    config::{Config, Transport},
+    serve, serve_insecure, tls,
+};
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
@@ -21,9 +25,7 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
-    let certificate = tls::Certificate::load(config.tls_cert, config.tls_key).await?;
     let listener = TcpListener::bind(config.listen)?;
-    tracing::info!(address = %listener.local_addr()?, "serving HTTPS");
 
     let handle = Handle::new();
     let mut terminate = signal(SignalKind::terminate())?;
@@ -38,8 +40,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         shutdown.graceful_shutdown(Some(SHUTDOWN_GRACE));
     });
 
-    let tls_config = certificate.config();
-    tokio::spawn(certificate.watch(tls::RELOAD_INTERVAL));
-    serve(listener, tls_config, handle).await?;
+    match config.transport {
+        Transport::Https { cert, key } => {
+            let certificate = tls::Certificate::load(cert, key).await?;
+            tracing::info!(address = %listener.local_addr()?, "serving HTTPS");
+            let tls_config = certificate.config();
+            tokio::spawn(certificate.watch(tls::RELOAD_INTERVAL));
+            serve(listener, tls_config, handle).await?;
+        }
+        Transport::InsecureHttp => {
+            tracing::warn!(
+                address = %listener.local_addr()?,
+                "serving plain HTTP. This is for local development only"
+            );
+            serve_insecure(listener, handle).await?;
+        }
+    }
     Ok(())
 }

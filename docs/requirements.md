@@ -234,7 +234,7 @@ Four modules are built in one git repository, each in its own subdirectory.
 | D6 | The MCP server is stateless: it keeps no sessions or data, so any instance can serve any request |
 | D7 | Deployment targets OpenShift, with a configurable container registry and Keycloak realm |
 | D8 | Domain directories are local to the system; timestamped zip backups, one per domain, go to a configurable NFS or SMB share, encrypted if a key is configured |
-| D9 | The whole system runs on a developer machine, without OpenShift, against a throwaway Keycloak |
+| D9 | The whole system runs on a developer machine, without OpenShift, against a throwaway Keycloak; each service can also be run alone, over plain HTTP if asked for by name |
 | D10 | Container images are built for amd64 |
 | D11 | Certificates are supplied by OpenShift or managed outside Split Brain |
 
@@ -251,7 +251,7 @@ Durability and portability matter most; the speed and size figures are proposed 
 | Open formats | Markdown with a standard header; media in common formats; extracted text saved alongside |
 | Rebuild | Search and link indexes can be deleted and rebuilt from the files with no loss |
 | Backup | Automatic copies off the server at least daily (proposed), with a tested restore |
-| Security | HTTPS required for every connection, authentication on every request except the health check, revocable agent credentials |
+| Security | HTTPS required for every connection, authentication on every request except the health check, revocable agent credentials; the one exception to HTTPS is running the API and web app on a developer machine, which must be asked for by name |
 | Content safety | Imported and agent-written content is treated as data, never as instructions |
 | Privacy | Outside AI services are off for each domain until you enable them |
 | Operations | Versioned API, logging and health checks |

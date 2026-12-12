@@ -58,7 +58,6 @@ pub fn router() -> Router {
 }
 
 /// Serves the API over HTTPS until `handle` is told to shut down.
-/// There is deliberately no plain HTTP listener.
 pub async fn serve(
     listener: TcpListener,
     tls: RustlsConfig,
@@ -66,6 +65,19 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     listener.set_nonblocking(true)?;
     axum_server::from_tcp_rustls(listener, tls)?
+        .handle(handle)
+        .serve(router().into_make_service())
+        .await
+}
+
+/// Serves the API over plain HTTP. Only for a developer machine, and only when
+/// `SPLIT_BRAIN_INSECURE_HTTP=true` was set.
+pub async fn serve_insecure(
+    listener: TcpListener,
+    handle: Handle<std::net::SocketAddr>,
+) -> std::io::Result<()> {
+    listener.set_nonblocking(true)?;
+    axum_server::from_tcp(listener)?
         .handle(handle)
         .serve(router().into_make_service())
         .await

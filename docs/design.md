@@ -17,7 +17,7 @@ The Split Brain backend is written in Rust, with one REST API process as the onl
 
 ## Architecture
 
-Every client goes through the REST API over HTTPS, so permissions are enforced in one place.
+Every client goes through the REST API over HTTPS, so permissions are enforced in one place. The only exception is running the API and web app on a developer machine (see Local development).
 
 ```mermaid
 flowchart TB
@@ -301,7 +301,10 @@ The chart deploys:
 
 Tests run against a throwaway Keycloak container. They include every cell of the permissions table and attempts to reach across domains.
 
-**Local development:** `make dev` runs the API, web app and a throwaway Keycloak on your machine, without OpenShift. It uses HTTPS with a self-signed certificate made for local use, and the upstream Keycloak image of the same minor version, because the Red Hat image needs a Red Hat registry login.
+**Local development** needs no OpenShift. Two ways to run:
+
+- `make run-api` and `make run-web` run each service on its own over plain HTTP, on ports 8443 and 5173 by default. The API serves plain HTTP only when `SPLIT_BRAIN_INSECURE_HTTP=true` is set. Images and the chart never set it, and without it the API refuses to start without a certificate. `DEV_TLS=1` switches either to HTTPS.
+- `make dev` runs both over HTTPS, with a self-signed certificate made for local use, plus a throwaway Keycloak. It uses the upstream Keycloak image of the same minor version, because the Red Hat image needs a Red Hat registry login.
 
 **Images** are always built for `linux/amd64`, including on a Mac with Apple silicon.
 

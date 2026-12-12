@@ -19,10 +19,13 @@ design.
   OpenShift: images are always `linux/amd64`.
 - Check that tools are installed before relying on them, and ask before
   installing anything.
+- The current focus is local testing. Leave container builds and Kubernetes
+  work until the user asks for it.
 - Ask before committing, pushing code or images, or deploying to the cluster.
 
 ## Commands
 
-- `make dev`: run everything locally
+- `make run-api`, `make run-web`: run one service locally over plain HTTP (ports 8443 and 5173)
+- `make dev`: run both over HTTPS, plus a throwaway Keycloak
 - `make test`: lint and test every module and the chart
 - `make test-images`: build the images and run them as OpenShift would

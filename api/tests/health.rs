@@ -7,7 +7,7 @@ use std::{
 
 use axum_server::Handle;
 use reqwest::{Certificate, Client, Method, StatusCode};
-use split_brain_api::{serve, tls};
+use split_brain_api::{serve, serve_insecure, tls};
 
 struct Server {
     base: String,
@@ -88,6 +88,19 @@ async fn plain_http_is_not_served() {
         .send()
         .await;
     assert!(result.is_err(), "{result:?}");
+}
+
+#[tokio::test]
+async fn plain_http_is_served_only_in_insecure_mode() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = Handle::new();
+    tokio::spawn(serve_insecure(listener, handle.clone()));
+    let response = reqwest::get(format!("http://127.0.0.1:{port}/api/v1/health"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    handle.shutdown();
 }
 
 #[tokio::test]

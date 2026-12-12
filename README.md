@@ -8,6 +8,20 @@ the first build step exists: a health check, served end to end over HTTPS.
 
 You need Rust (stable), Node 22.12 or later, Podman and openssl.
 
+Run each in its own terminal. Neither needs Podman or Keycloak.
+
+```sh
+make run-api   # http://localhost:8443/api/v1/health
+make run-web   # http://localhost:5173
+```
+
+These use plain HTTP, for local work only. The web app forwards `/api` to the
+API. To use other ports, pass `API_PORT` and `WEB_PORT`, giving `API_PORT` to
+both commands. Add `DEV_TLS=1` to either to use HTTPS with a throwaway local
+certificate instead. Press Ctrl-C to stop.
+
+To run both together over HTTPS, with a throwaway Keycloak:
+
 ```sh
 make dev
 ```
@@ -15,7 +29,7 @@ make dev
 This serves the web app at <https://localhost:5173>, the API at
 <https://localhost:8443/api/v1/health> and a throwaway Keycloak at
 <https://localhost:8444>. Your browser will warn about the self-signed local
-certificate. Press Ctrl-C to stop.
+certificate.
 
 ## Test
 
