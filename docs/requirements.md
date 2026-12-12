@@ -106,6 +106,7 @@ Access is denied unless a role grants it, and the same rules apply to people, ap
 | Create, edit, move and delete | No | Yes | Yes | No |
 | Restore deleted items and old versions | No | Yes | Yes | No |
 | Permanently remove | No | No | Yes | No |
+| View a domain's audit log and change list | No | No | Yes | No |
 | Export a domain | No | No | Yes | No |
 | Assign roles in a domain | No | No | Yes | Yes |
 | Create, rename and archive domains | No | No | No | Yes |
@@ -115,7 +116,7 @@ A system admin has no access to content without also holding a domain role.
 | ID | Requirement | Phase |
 | --- | --- | --- |
 | F18 | System and domain admins assign, change and remove roles from the app's admin screen | 1a |
-| F19 | A role change or removal made in Split Brain takes effect on the next request; disabling a user or agent in Keycloak, or removing their system admin role there, takes effect within 5 minutes | 1a |
+| F19 | A role change or removal made in Split Brain takes effect on the next request; disabling a user or agent in Keycloak, or removing their system admin role there, takes effect within 5 minutes, because tokens that live longer are refused | 1a |
 | F20 | An app or agent acting for a user can do only what both it and that user are allowed to do | 1a |
 | F21 | Changes to roles and domains are recorded in an audit log that admins can view | 1a |
 
@@ -167,7 +168,7 @@ A revision is one saved change; rapid saves by the same author are grouped into 
 | F44 | Each document records its creator and last editor; an app acting for a user records both | 1a |
 | F45 | View differences between versions and restore any of them | 1a |
 | F46 | An outdated markdown edit is merged automatically if the changes do not overlap; otherwise it is refused for the author to resolve, never silently overwritten | 1a |
-| F47 | Each agent has its own identity, limited to chosen domains and to read or write | 1a |
+| F47 | Each agent has its own identity, limited to chosen domains and to read or write; an agent is never a domain admin | 1a |
 | F48 | A repeated request does not create duplicates | 1b |
 | F49 | Size and rate limits apply to each user and agent | 1b |
 | F50 | Saving or importing something that looks like a password or key raises a warning first | 1b |

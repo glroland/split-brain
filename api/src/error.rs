@@ -1,0 +1,95 @@
+//! Errors, answered as problem details (RFC 9457).
+
+use axum::{
+    Json,
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::Serialize;
+
+#[derive(Debug)]
+pub enum ApiError {
+    /// No valid token.
+    Unauthorized(&'static str),
+    Forbidden,
+    /// Also what a domain the caller cannot access looks like.
+    NotFound,
+    Conflict(String),
+    BadRequest(String),
+    Internal,
+}
+
+#[derive(Serialize)]
+struct Problem {
+    title: &'static str,
+    status: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
+}
+
+pub fn problem(status: StatusCode, title: &'static str, detail: Option<String>) -> Response {
+    let body = Problem {
+        title,
+        status: status.as_u16(),
+        detail,
+    };
+    let mut response = (
+        status,
+        [(header::CONTENT_TYPE, "application/problem+json")],
+        Json(body).into_response().into_body(),
+    )
+        .into_response();
+    if status == StatusCode::UNAUTHORIZED {
+        response.headers_mut().insert(
+            header::WWW_AUTHENTICATE,
+            header::HeaderValue::from_static("Bearer"),
+        );
+    }
+    response
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Unauthorized(why) => problem(
+                StatusCode::UNAUTHORIZED,
+                "Unauthorized",
+                Some(why.to_string()),
+            ),
+            Self::Forbidden => problem(StatusCode::FORBIDDEN, "Forbidden", None),
+            Self::NotFound => problem(StatusCode::NOT_FOUND, "Not Found", None),
+            Self::Conflict(detail) => problem(StatusCode::CONFLICT, "Conflict", Some(detail)),
+            Self::BadRequest(detail) => {
+                problem(StatusCode::BAD_REQUEST, "Bad Request", Some(detail))
+            }
+            Self::Internal => problem(StatusCode::INTERNAL_SERVER_ERROR, "Internal Error", None),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for ApiError {
+    fn from(err: rusqlite::Error) -> Self {
+        tracing::error!("database error: {err}");
+        Self::Internal
+    }
+}
+
+impl From<std::io::Error> for ApiError {
+    fn from(err: std::io::Error) -> Self {
+        tracing::error!("io error: {err}");
+        Self::Internal
+    }
+}
+
+/// True when the error is a UNIQUE or PRIMARY KEY constraint failing.
+pub fn is_unique(err: &rusqlite::Error) -> bool {
+    matches!(
+        err,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if [
+                rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE,
+                rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY,
+            ]
+            .contains(&failure.extended_code.get())
+    )
+}

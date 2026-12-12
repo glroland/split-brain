@@ -9,12 +9,17 @@ publish = false
 [dependencies]
 axum = "0.8"
 axum-server = { version = "0.9", features = ["tls-rustls"] }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "net"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
+base64 = "0.23.1"
 rcgen = "0.14"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
-serde_json = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "form"] }

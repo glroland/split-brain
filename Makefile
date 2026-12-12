@@ -11,15 +11,17 @@ API_PORT ?= 8443
 WEB_PORT ?= 5173
 export ENGINE API_PORT WEB_PORT
 
-.PHONY: help build test lint images push test-images chart-test package release deploy dev run-api run-web clean check-registry
+.PHONY: help build test lint images push test-images test-keycloak chart-test package release deploy dev run-api run-web run-keycloak clean check-registry
 
 help:
 	@echo "make run-api      run the API locally over plain HTTP (port $(API_PORT))"
 	@echo "make run-web      run the web app locally over plain HTTP (port $(WEB_PORT))"
+	@echo "make run-keycloak run only the throwaway Keycloak (port 8444)"
 	@echo "make dev          run both, plus a throwaway Keycloak"
 	@echo "make build        compile every module"
 	@echo "make test         lint and test every module and the chart"
 	@echo "make images       build the linux/amd64 container images"
+	@echo "make test-keycloak  run the API's sign-in checks against a real Keycloak container"
 	@echo "make test-images  run the images as OpenShift would and check them"
 	@echo "make package      package the Helm chart into dist/"
 	@echo "make release      test, push images, package the chart and tag v$(VERSION)"
@@ -53,7 +55,7 @@ push: check-registry
 release: check-registry
 	@test -z "$$(git status --porcelain)" || { echo "Commit your changes first"; exit 1; }
 	@! git rev-parse -q --verify refs/tags/v$(VERSION) >/dev/null || { echo "v$(VERSION) already exists; change VERSION"; exit 1; }
-	$(MAKE) test test-images
+	$(MAKE) test test-keycloak test-images
 	$(MAKE) push package
 	git tag -a v$(VERSION) -m "Split Brain $(VERSION)"
 
@@ -71,3 +73,9 @@ run-api:
 
 run-web:
 	@scripts/run.sh web
+
+run-keycloak:
+	@scripts/keycloak.sh run
+
+test-keycloak:
+	scripts/test-keycloak.sh

@@ -71,8 +71,10 @@ Links are ordinary relative markdown links, so they work in any viewer. When a d
 ### Paths, archiving and upgrades
 
 - **Paths:** the API accepts only relative paths that stay inside `repo/`. It rejects `..`, anything under `.git`, symbolic links and names reserved for companion files.
-- **Archived domain:** read-only, left out of search and hidden from the domain list, until a system admin restores it.
-- **Upgrades:** each database records its schema version and each domain its document format version. The API migrates them at startup, after taking a backup.
+- **Domain IDs and names:** the ID is a UUID. Names are unique among domains that are not archived, ignoring case. The colour is a hex value, taken from a fixed palette when a domain is created and changeable later.
+- **Creating a domain (step 2)** makes its directory and `state.db`. Step 3 adds the git repository, creating it for any domain that lacks one.
+- **Archived domain:** read-only, left out of search and hidden from the domain list, until a system admin restores it. A system admin sees every domain, archived or not, through `GET /domains?scope=all`, which returns id, name, colour and archived flag and no content. Everyone else sees only their own, and an unknown domain looks the same as one they cannot access.
+- **Upgrades:** each database records its schema version (SQLite `user_version`) and each domain its document format version. The API migrates them at startup, after taking a backup. The migration runner exists from step 2, so the first databases never need a special upgrade.
 
 ### Other file types (phase 1b)
 
@@ -149,17 +151,29 @@ You set up these in your Keycloak once:
 
 Names use the `split-brain` prefix so they are easy to pick out in a shared Keycloak. Agent and app clients are named `split-brain-agent-<name>`, and later phases add `split-brain-mcp` and `split-brain-ios`.
 
-The API checks each token's signature, issuer, audience and expiry. Access tokens should live no longer than 5 minutes, so a disabled account stops working quickly.
+The API checks each token's signature, issuer, audience and expiry. It refuses a token that lives longer than 5 minutes (`exp - iat`, set by `SPLIT_BRAIN_MAX_TOKEN_LIFETIME`, default 300 seconds), so a disabled account stops working quickly whatever the realm is set to. Signing keys come from the realm's JWKS, cached and refetched on an unknown key ID at most once a minute, with 30 seconds of clock leeway.
+
+- **System admin** is a client role of `split-brain-api`, read from `resource_access["split-brain-api"].roles`. Only a token issued to `split-brain-web` can carry it, so an app acting for a system admin gains no admin power.
+- **Actor IDs** are `user:<sub>` for people and `agent:<name>` for agents, where `<name>` comes from the client ID `split-brain-agent-<name>`. A token from any client other than `split-brain-web` or a registered, enabled agent or app is refused.
+- **An agent's own token** is one whose `preferred_username` is `service-account-<client id>`, which Keycloak sets for client credentials tokens. Any other token from a registered client is a user signed in through that app.
 
 - **Roles** live in each domain's `state.db` and are checked on every request, so changes made in Split Brain apply on the next request. Changes made in Keycloak (disabling an account or agent, removing the system admin role) apply when the access token expires, within 5 minutes.
-- **Adding a person:** an admin grants a role by email. It binds to their Keycloak identity at first sign-in, using a verified email only.
-- **Agents:** a system admin registers the agent's client ID, then domain admins grant it read or read/write.
-- **Acting for a user:** when a registered app signs a user in, it gets the lower of the app's role and the user's role. The web app gets the user's full role. Unregistered apps are refused.
+- **Adding a person:** an admin grants a role by email. Keycloak admin access is not available, so the grant waits, keyed by lower-cased email. It binds to the person's `sub` on their first request with a token whose `email_verified` is true. From then on the `sub` is the key, so a later email change never moves a role.
+- **Agents:** a system admin registers the agent's client ID, then domain admins grant it read or read/write. An agent is never granted domain admin.
+- **Acting for a user:** when a registered app signs a user in, it gets the lower of the app's role and the user's role, ordered read < read/write < domain admin. The web app is the only client that gets the user's full role. Unregistered apps are refused.
+- **Last domain admin:** may be removed. A system admin can always assign roles, so nobody is locked out.
 - **Separation:** a domain you cannot access looks the same as one that does not exist.
 
 Phase 1b's MCP server will use Keycloak's [standard token exchange](https://www.keycloak.org/securing-apps/token-exchange) to call the API for its caller.
 
 The API records the **user or agent** and the **calling client** separately from the start. Token exchange makes the MCP server the client, so the MCP server also forwards the original token. The API verifies both, requires them to name the same user or agent, and applies the original client's limits. It accepts a forwarded token only from `split-brain-mcp`.
+
+## Audit
+
+Each log is append-only and holds a sequence number, time, actor, event, target and detail, never document content.
+
+- **`state.db` (per domain):** role granted, changed and removed, with the email or agent name as target.
+- **`system.db`:** domain created, renamed, recoloured, archived and restored; agent registered, disabled, enabled and removed; and role changes made by system admins, naming the domain and role but not the person.
 
 ## REST API
 
@@ -169,8 +183,8 @@ Content routes always name the domain, so the permission check cannot be skipped
 | --- | --- | --- |
 | `GET /health` | Whether the API is running | None |
 | `GET /me` | Who you are and your domains | Sign-in |
-| `GET, POST /domains`, `PATCH /domains/{d}` | List, create, rename, set colour, archive | System admin (list: own domains) |
-| `GET, PUT, DELETE /domains/{d}/members` | Manage roles | Domain or system admin |
+| `GET, POST /domains`, `PATCH /domains/{d}` | List, create, rename, set colour, archive | System admin (list: own domains, or all with `scope=all`) |
+| `GET, PUT, DELETE /domains/{d}/members` | List, set and remove roles. `PUT` takes `{email or agent, role}`; `DELETE` takes `?email=` or `?agent=` | Domain or system admin |
 | `GET, POST /domains/{d}/documents` | List and create | Read; read/write to create |
 | `GET, PUT, DELETE …/documents/{id}` | Read, replace, delete | Read; read/write to change |
 | `GET, PUT …/documents/{id}/sections/{path}` | Read or replace one section | Read; read/write to change |
@@ -302,16 +316,18 @@ The chart deploys:
 
 Tests come in two parts:
 
-- `make test` needs no container tool. It covers every cell of the permissions table and attempts to reach across domains, using tokens signed by a key the test generates.
+- `make test` needs no container tool. One table-driven function, `allowed(role, action)`, is tested for every cell of the permissions table. Route tests cover attempts to reach across domains and every route that exists, using tokens signed by a key the test generates. Later steps add their routes to the same suite.
 - `make test-keycloak` runs a smaller suite against a real throwaway Keycloak container, to prove that real tokens pass the issuer, audience and role checks and that clients and users from the dev realm behave as described.
 
 `make release` runs both.
+
+**Settings** the API reads: `SPLIT_BRAIN_DATA_DIR`, `SPLIT_BRAIN_KEYCLOAK_URL` and `SPLIT_BRAIN_KEYCLOAK_REALM` (the issuer is `<url>/realms/<realm>`), `SPLIT_BRAIN_API_CLIENT_ID` (the audience, default `split-brain-api`), `SPLIT_BRAIN_WEB_CLIENT_ID` (default `split-brain-web`), `SPLIT_BRAIN_KEYCLOAK_CA_FILE` and `SPLIT_BRAIN_MAX_TOKEN_LIFETIME`.
 
 **Local development** needs no OpenShift:
 
 - `make run-api` and `make run-web` run each service on its own over plain HTTP, on ports 8443 and 5173 by default. The API serves plain HTTP only when `SPLIT_BRAIN_INSECURE_HTTP=true` is set. Images and the chart never set it, and without it the API refuses to start without a certificate. `DEV_TLS=1` switches either to HTTPS.
 - `make dev` runs both over HTTPS, with a self-signed certificate made for local use, plus a throwaway Keycloak. `make run-keycloak` starts only the Keycloak, so `make run-web` over plain HTTP can sign in against it; your browser needs to accept its local certificate once, and the API trusts it through `SPLIT_BRAIN_KEYCLOAK_CA_FILE`.
-- **The dev realm** is imported from `deploy/dev/`. It holds `split-brain-api` (defining the `split-brain-system-admin` role), `split-brain-web` (public, with PKCE, redirecting to `localhost:5173`), `split-brain-agent-test` (confidential, with a service account), an audience mapper, and two test users with verified emails: a system admin and an ordinary user. Passwords and client secrets are generated into `.dev/` and substituted on import, so none are committed.
+- **The dev realm** is imported from `deploy/dev/`, with generated values filled in by `scripts/dev-realm.sh`. It holds `split-brain-api` (defining the `split-brain-system-admin` role), `split-brain-web` (public, with PKCE, redirecting to `localhost:5173`), `split-brain-agent-test` (confidential, with a service account), an audience mapper, and two test users with verified emails: a system admin and an ordinary user. Passwords and client secrets are generated into `.dev/` and substituted on import, so none are committed. The dev realm also allows the password grant on `split-brain-web` and `split-brain-agent-test`, so tests can get real tokens without a browser. A real deployment does not.
 - **The local Keycloak** is the upstream image of the same minor version, because the Red Hat image needs a Red Hat registry login.
 
 **Images** are always built for `linux/amd64`, including on a Mac with Apple silicon.

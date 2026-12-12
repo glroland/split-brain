@@ -39,6 +39,8 @@ spec:
               value: /etc/split-brain/tls/tls.crt
             - name: SPLIT_BRAIN_TLS_KEY
               value: /etc/split-brain/tls/tls.key
+            - name: SPLIT_BRAIN_DATA_DIR
+              value: /var/lib/split-brain
             - name: SPLIT_BRAIN_KEYCLOAK_URL
               value: {{ .Values.keycloak.url | quote }}
             - name: SPLIT_BRAIN_KEYCLOAK_REALM

@@ -10,10 +10,17 @@ tls=$PWD/.dev/tls
 api_port=${API_PORT:-8443}
 web_port=${WEB_PORT:-5173}
 
+mkdir -p .dev
+chmod 700 .dev
+# The local Keycloak's certificate is this one, so the API needs it either way.
+openssl x509 -checkend 86400 -noout -in "$tls/tls.crt" >/dev/null 2>&1 || scripts/dev-cert.sh "$tls"
+
+# make run-keycloak or make dev provides the Keycloak these point to.
+api_common=(SPLIT_BRAIN_DATA_DIR="$PWD/.dev/data"
+    SPLIT_BRAIN_KEYCLOAK_URL=https://localhost:8444 SPLIT_BRAIN_KEYCLOAK_REALM=split-brain
+    SPLIT_BRAIN_KEYCLOAK_CA_FILE="$tls/tls.crt")
+
 if [[ ${DEV_TLS:-} == 1 ]]; then
-    mkdir -p .dev
-    chmod 700 .dev
-    openssl x509 -checkend 86400 -noout -in "$tls/tls.crt" >/dev/null 2>&1 || scripts/dev-cert.sh "$tls"
     api_env=(SPLIT_BRAIN_TLS_CERT="$tls/tls.crt" SPLIT_BRAIN_TLS_KEY="$tls/tls.key")
     web_env=(SPLIT_BRAIN_DEV_TLS_CERT="$tls/tls.crt" SPLIT_BRAIN_DEV_TLS_KEY="$tls/tls.key"
         SPLIT_BRAIN_DEV_API_SCHEME=https NODE_EXTRA_CA_CERTS="$tls/tls.crt")
@@ -26,7 +33,7 @@ fi
 case ${1:-} in
 api)
     (cd api && cargo build --locked)
-    exec env SPLIT_BRAIN_LISTEN=127.0.0.1:"$api_port" "${api_env[@]}" api/target/debug/split-brain-api
+    exec env SPLIT_BRAIN_LISTEN=127.0.0.1:"$api_port" "${api_common[@]}" "${api_env[@]}" api/target/debug/split-brain-api
     ;;
 web)
     [[ -x web/node_modules/.bin/vite ]] || (cd web && npm ci --no-audit --no-fund)

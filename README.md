@@ -1,19 +1,25 @@
 # Split Brain
 
 A place for notes that you and your AI agents both read and write. See the
-[requirements](docs/requirements.md) and [design](docs/design.md). So far only
-the first build step exists: a health check, served end to end over HTTPS.
+[requirements](docs/requirements.md) and [design](docs/design.md). So far the
+API has a health check, sign-in through Keycloak, domains, roles, agents and an
+audit log. There are no documents yet.
 
 ## Run locally
 
 You need Rust (stable), Node 22.12 or later, Podman and openssl.
 
-Run each in its own terminal. Neither needs Podman or Keycloak.
+Run each in its own terminal.
 
 ```sh
-make run-api   # http://localhost:8443/api/v1/health
-make run-web   # http://localhost:5173
+make run-keycloak  # the throwaway Keycloak, https://localhost:8444
+make run-api       # http://localhost:8443/api/v1/health
+make run-web       # http://localhost:5173
 ```
+
+The API starts without Keycloak, but only the health check works until it is
+up. Its data goes to `.dev/data`. The dev realm has two users, `dev-admin` (a
+system admin) and `dev-user`, with passwords in `.dev/secrets.env`.
 
 These use plain HTTP, for local work only. The web app forwards `/api` to the
 API. To use other ports, pass `API_PORT` and `WEB_PORT`, giving `API_PORT` to
@@ -35,6 +41,7 @@ certificate.
 
 ```sh
 make test          # lint, unit tests, API tests over TLS, chart checks (needs Helm)
+make test-keycloak # sign-in checks against a real Keycloak container
 make test-images   # build the amd64 images and run them as OpenShift would
 ```
 

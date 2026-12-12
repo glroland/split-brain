@@ -49,7 +49,12 @@ for image in split-brain-api split-brain-web; do
     [[ $platform == linux/amd64 ]] || fail "$image is $platform"
 done
 
-start $api split-brain-api \
+# The data directory is a volume in a deployment. Nothing here talks to
+# Keycloak, so its address only has to be well formed.
+start $api split-brain-api --tmpfs /var/lib/split-brain:rw,mode=1777 \
+    -e SPLIT_BRAIN_DATA_DIR=/var/lib/split-brain \
+    -e SPLIT_BRAIN_KEYCLOAK_URL=https://keycloak.invalid \
+    -e SPLIT_BRAIN_KEYCLOAK_REALM=split-brain \
     -e SPLIT_BRAIN_TLS_CERT=/etc/split-brain/tls/tls.crt \
     -e SPLIT_BRAIN_TLS_KEY=/etc/split-brain/tls/tls.key
 start $web split-brain-web --tmpfs /tmp -e SPLIT_BRAIN_CERT_CHECK_SECONDS=1

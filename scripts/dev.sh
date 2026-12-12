@@ -4,7 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 engine=${ENGINE:-podman}
-keycloak_image=quay.io/keycloak/keycloak:26.6.4
 keycloak_name=split-brain-dev-keycloak
 tls=$root/.dev/tls
 export API_PORT=${API_PORT:-8443} WEB_PORT=${WEB_PORT:-5173} DEV_TLS=1
@@ -12,10 +11,6 @@ export API_PORT=${API_PORT:-8443} WEB_PORT=${WEB_PORT:-5173} DEV_TLS=1
 mkdir -p .dev
 chmod 700 .dev
 openssl x509 -checkend 86400 -noout -in "$tls/tls.crt" >/dev/null 2>&1 || scripts/dev-cert.sh "$tls"
-if [[ ! -f .dev/keycloak.env ]]; then
-    (umask 077 && printf 'KC_BOOTSTRAP_ADMIN_USERNAME=admin\nKC_BOOTSTRAP_ADMIN_PASSWORD=%s\n' \
-        "$(openssl rand -hex 16)" >.dev/keycloak.env)
-fi
 
 (cd api && cargo build --locked)
 [[ -x web/node_modules/.bin/vite ]] || (cd web && npm ci --no-audit --no-fund)
@@ -31,15 +26,7 @@ trap cleanup EXIT
 trap 'exit 0' INT TERM
 
 echo "Starting Keycloak..."
-$engine run -d --rm --name "$keycloak_name" -p 127.0.0.1:8444:8443 \
-    --env-file .dev/keycloak.env \
-    -e KC_HOSTNAME=https://localhost:8444 \
-    -v "$tls/tls.crt:/opt/split-brain/tls.crt:ro" \
-    -v "$tls/tls.key:/opt/split-brain/tls.key:ro" \
-    -v "$root/deploy/dev/split-brain-realm.json:/opt/keycloak/data/import/split-brain-realm.json:ro" \
-    "$keycloak_image" start-dev --import-realm \
-    --https-certificate-file=/opt/split-brain/tls.crt \
-    --https-certificate-key-file=/opt/split-brain/tls.key >/dev/null
+scripts/keycloak.sh start "$keycloak_name" 8444
 keycloak_started=1
 
 scripts/run.sh api &
@@ -71,6 +58,8 @@ Split Brain is running. Press Ctrl-C to stop.
   Web app   https://localhost:$WEB_PORT
   API       https://localhost:$API_PORT/api/v1/health
   Keycloak  https://localhost:8444  (admin password in .dev/keycloak.env)
+
+Dev users dev-admin (system admin) and dev-user, with passwords in .dev/secrets.env.
 
 Your browser will warn about the local certificate ($tls/tls.crt).
 

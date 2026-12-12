@@ -4,7 +4,7 @@ use axum_server::Handle;
 use split_brain_api::{
     SHUTDOWN_GRACE,
     config::{Config, Transport},
-    serve, serve_insecure, tls,
+    serve, serve_insecure, state, tls,
 };
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
@@ -25,6 +25,7 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
+    let state = state::AppState::open(&config)?;
     let listener = TcpListener::bind(config.listen)?;
 
     let handle = Handle::new();
@@ -46,14 +47,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             tracing::info!(address = %listener.local_addr()?, "serving HTTPS");
             let tls_config = certificate.config();
             tokio::spawn(certificate.watch(tls::RELOAD_INTERVAL));
-            serve(listener, tls_config, handle).await?;
+            serve(state, listener, tls_config, handle).await?;
         }
         Transport::InsecureHttp => {
             tracing::warn!(
                 address = %listener.local_addr()?,
                 "serving plain HTTP. This is for local development only"
             );
-            serve_insecure(listener, handle).await?;
+            serve_insecure(state, listener, handle).await?;
         }
     }
     Ok(())

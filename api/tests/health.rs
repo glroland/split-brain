@@ -7,9 +7,12 @@ use std::{
 
 use axum_server::Handle;
 use reqwest::{Certificate, Client, Method, StatusCode};
-use split_brain_api::{serve, serve_insecure, tls};
+use split_brain_api::{serve, serve_insecure, state::AppState, tls};
+
+mod common;
 
 struct Server {
+    _realm: common::Realm,
     base: String,
     address: SocketAddr,
     dir: PathBuf,
@@ -44,8 +47,11 @@ async fn start(name: &str) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let handle = Handle::new();
-    tokio::spawn(serve(listener, certificate.config(), handle.clone()));
+    let realm = common::Realm::start().await;
+    let state = AppState::open(&common::config(&realm, &dir)).unwrap();
+    tokio::spawn(serve(state, listener, certificate.config(), handle.clone()));
     Server {
+        _realm: realm,
         base: format!("https://localhost:{}", address.port()),
         address,
         dir,
@@ -95,7 +101,10 @@ async fn plain_http_is_served_only_in_insecure_mode() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let handle = Handle::new();
-    tokio::spawn(serve_insecure(listener, handle.clone()));
+    let realm = common::Realm::start().await;
+    let dir = common::temp_dir("insecure");
+    let state = AppState::open(&common::config(&realm, &dir)).unwrap();
+    tokio::spawn(serve_insecure(state, listener, handle.clone()));
     let response = reqwest::get(format!("http://127.0.0.1:{port}/api/v1/health"))
         .await
         .unwrap();
