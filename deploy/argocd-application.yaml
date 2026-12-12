@@ -20,15 +20,6 @@ spec:
     path: deploy/helm/split-brain
     helm:
       releaseName: split-brain
-      valuesObject:
-        route:
-          hostSuffix: .apps.example.com
-        keycloak:
-          url: https://keycloak.example.com
-          realm: split-brain
-        # image:
-        #   pullSecrets:
-        #     - name: split-brain-pull
   destination:
     server: https://kubernetes.default.svc
     namespace: split-brain
