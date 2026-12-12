@@ -19,7 +19,8 @@ export function quickFile(name: string): string {
 function nameProblem(name: string): string | undefined {
   const trimmed = name.trim();
   if (trimmed === "") return undefined;
-  if (/[/\\:]/.test(trimmed)) return "A name cannot contain / \\ or :. Choose the folder with the path below it.";
+  if (/[/\\:]/.test(trimmed))
+    return "A name cannot contain / \\ or :. Choose the folder with the path below it.";
   if (trimmed.startsWith(".")) return "A name cannot start with a dot.";
   return undefined;
 }
@@ -34,7 +35,8 @@ export function defaultName(now = new Date()): string {
   return `Notes - ${date} ${time}.md`;
 }
 
-const toError = (failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure)));
+const toError = (failure: unknown) =>
+  failure instanceof Error ? failure : new Error(String(failure));
 
 /**
  * New markdown document with nothing in the way: a name, the folder it goes
@@ -73,7 +75,8 @@ export function Quick() {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
-  if (!canWrite(domain)) return <p>You can read this domain but not change it.</p>;
+  if (!canWrite(domain))
+    return <p>You can read this domain but not change it.</p>;
 
   async function save() {
     if (!ready || busy) return;
@@ -81,9 +84,13 @@ export function Quick() {
     setBusy(true);
     setError(undefined);
     try {
-      const { data } = await api.request<DocumentFull>("POST", `/domains/${domain.id}/documents`, {
-        body: { path, title: defaultTitle(path), body: bodyRef.current },
-      });
+      const { data } = await api.request<DocumentFull>(
+        "POST",
+        `/domains/${domain.id}/documents`,
+        {
+          body: { path, title: defaultTitle(path), body: bodyRef.current },
+        },
+      );
       saved.current = true;
       changed();
       reveal(folder);
@@ -96,29 +103,52 @@ export function Quick() {
 
   return (
     <section className="quick">
-      <input
-        className="quick-name"
-        aria-label="Document name"
-        placeholder="Untitled.md"
-        value={name}
-        maxLength={200}
-        onFocus={() => name === first && setName("")}
-        onBlur={() => name.trim() === "" && setName(first)}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void save();
-          }
-        }}
-      />
-      <p className="quick-path">
-        <button type="button" className="quick-folder" title="Choose a folder" onClick={() => setChoosing(true)}>
-          {folder ? `/${folder}/` : "/"}
+      <div className="quick-head">
+        <input
+          className="quick-name"
+          aria-label="Document name"
+          placeholder="Untitled.md"
+          value={name}
+          maxLength={200}
+          onFocus={() => name === first && setName("")}
+          onBlur={() => name.trim() === "" && setName(first)}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void save();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="primary"
+          disabled={!ready || busy}
+          onClick={() => void save()}
+        >
+          Save
         </button>
-        {ready && <span className="meta">{quickFile(name)}</span>}
+      </div>
+      <p className="quick-path">
+        <button
+          type="button"
+          className="quick-folder"
+          title="Choose a folder"
+          onClick={() => setChoosing(true)}
+        >
+          {folder ? `/ ${folder.split("/").join(" / ")} /` : "/"}
+        </button>
+        {ready ? (
+          <span className="meta">{quickFile(name)}</span>
+        ) : (
+          <span className="meta">Give it a name to save it.</span>
+        )}
       </p>
-      {problem && <p role="alert" className="problem">{problem}</p>}
+      {problem && (
+        <p role="alert" className="problem">
+          {problem}
+        </p>
+      )}
       {error && <Problem error={error} />}
       <FormatBar onFormat={(command) => editor.current?.format(command)} />
       <div className="panes" data-mode="visual">
@@ -132,17 +162,15 @@ export function Quick() {
           findLinks={async () => []}
         />
       </div>
-      <p className="toolbar">
-        <button type="button" className="primary" disabled={!ready || busy} onClick={() => void save()}>
-          Save
-        </button>
-        {!ready && <span className="meta">Give it a name to save it.</span>}
-      </p>
       {choosing && (
         <Dialog title="Choose a folder" onClose={() => setChoosing(false)}>
           <FolderPicker value={folder} onChange={setFolder} />
           <p className="dialog-actions">
-            <button type="button" className="primary" onClick={() => setChoosing(false)}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setChoosing(false)}
+            >
               Use this folder
             </button>
           </p>

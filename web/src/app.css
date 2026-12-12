@@ -579,6 +579,11 @@ label input {
   outline: none;
 }
 
+/* CodeMirror's own caret is black unless told the theme is dark. */
+.editor .cm-editor .cm-content {
+  caret-color: var(--text);
+}
+
 .editor .cm-cursor {
   border-left-color: var(--text);
 }
@@ -1285,9 +1290,16 @@ button.destructive {
 
 /* --- Quick document ---------------------------------------------------- */
 
+.quick-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .quick-name {
   display: block;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   box-sizing: border-box;
   font-size: 1.75rem;
   font-weight: 700;
@@ -1318,9 +1330,3 @@ button.quick-folder:hover:not(:disabled) {
   text-decoration: underline;
 }
 
-.quick .toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
-}

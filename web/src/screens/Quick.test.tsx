@@ -90,7 +90,7 @@ describe("Quick", () => {
     await screen.findByText("This folder has no documents.");
     fireEvent.click(screen.getByRole("link", { name: "New" }));
     await screen.findByLabelText("Document name");
-    expect(screen.getByTitle("Choose a folder").textContent).toBe("/projects/");
+    expect(screen.getByTitle("Choose a folder").textContent).toBe("/ projects /");
   });
 
   it("is not offered to a reader", async () => {
