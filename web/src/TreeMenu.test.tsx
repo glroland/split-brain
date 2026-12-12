@@ -46,7 +46,7 @@ describe("the tree's right-click menu", () => {
     render(<App auth={auth} />);
     await ready();
     rightClick(tree().getByText("📁 projects"));
-    expect(names()).toEqual(["Open", "New document…", "New folder…", "Add files…", "Expand", "Copy path", "Move to trash…", "Properties"]);
+    expect(names()).toEqual(["Open", "New document…", "New folder…", "Upload files…", "Expand", "Copy path", "Move to trash…", "Properties"]);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
     rightClick(tree().getByText("/"));
@@ -172,33 +172,29 @@ describe("making folders and documents", () => {
     }
   });
 
-  it("starts a document in a folder chosen visually, including a new one", async () => {
-    const calls = stubApi([work], folders, (call) =>
-      call.method === "POST" && call.path.endsWith("/folders")
-        ? new Response(null, { status: 201 })
-        : call.method === "POST"
-          ? new Response(JSON.stringify(document(note, "projects/ideas/x.md", "x", "")), { status: 201 })
-          : undefined,
-    );
+  it("starts a new document in the folder, on the quick New page", async () => {
+    stubApi([work], folders);
     render(<App auth={auth} />);
     await ready();
-    rightClick(tree().getByText("top"));
-    // A document has no "new" action; the top folder does.
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    rightClick(tree().getByText("📁 projects"));
+    fireEvent.click(menu().getByText("New document…"));
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/new`));
+    expect(location.search).toBe("?folder=projects");
+    expect((await screen.findByTitle("Choose a folder")).textContent).toBe("/ projects /");
     rightClick(tree().getByText("/"));
     fireEvent.click(menu().getByText("New document…"));
-    const dialog = within(await screen.findByRole("dialog"));
-    const picker = within(dialog.getByRole("tree", { name: "Folders" }));
-    fireEvent.click(await picker.findByText("📁 projects"));
-    fireEvent.click(dialog.getByRole("button", { name: "New folder…" }));
-    fireEvent.change(dialog.getByLabelText(/New folder in/), { target: { value: "ideas" } });
-    fireEvent.click(dialog.getByRole("button", { name: "Create folder" }));
-    expect(await dialog.findByText("projects/ideas/")).toBeTruthy();
-    fireEvent.change(dialog.getByLabelText("File name"), { target: { value: "x.md" } });
-    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${note}`));
-    const posts = calls.filter((call) => call.method === "POST");
-    expect(posts.map((call) => call.body)).toEqual([{ path: "projects/ideas" }, { path: "projects/ideas/x.md", title: "x.md" }]);
+    await waitFor(() => expect(location.search).toBe(""));
+    expect(screen.getByTitle("Choose a folder").textContent).toBe("/");
+  });
+
+  it("opens the upload page on the folder", async () => {
+    stubApi([work], folders);
+    render(<App auth={auth} />);
+    await ready();
+    rightClick(tree().getByText("📁 projects"));
+    fireEvent.click(menu().getByText("Upload files…"));
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/upload`));
+    expect((await screen.findByTitle("Choose a folder")).textContent).toBe("/ projects /");
   });
 
   it("moves a document by choosing its folder", async () => {

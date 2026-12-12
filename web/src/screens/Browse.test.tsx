@@ -36,9 +36,8 @@ describe("Browse", () => {
       if (call.path.endsWith("/folders")) return { path: "", folders: [], documents: [] };
       if (call.method === "POST") return new Response(JSON.stringify(document(id, "my-note.md", "My note", "")), { status: 201 });
     });
+    history.replaceState(null, "", `/d/${work.id}/browse?new=my-note.md`);
     render(<App auth={auth} />);
-    await screen.findByText("This folder has no documents.");
-    fireEvent.click(screen.getByRole("button", { name: "New document" }));
     const dialog = within(await screen.findByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("File name"), { target: { value: "my-note.md" } });
     fireEvent.click(dialog.getByRole("button", { name: "Create" }));

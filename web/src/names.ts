@@ -59,6 +59,11 @@ export function isTextKind(kind: string): boolean {
   return ["markdown", "text", "yaml", "json", "csv"].includes(kind);
 }
 
+/** What the editor treats a document type as: markdown, YAML and JSON have their own, the rest are plain text. */
+export function languageFor(kind: string): "markdown" | "yaml" | "json" | "plain" {
+  return kind === "markdown" || kind === "yaml" || kind === "json" ? kind : "plain";
+}
+
 /** The largest file the API accepts. */
 export const maxFile = 25 * 1024 * 1024;
 

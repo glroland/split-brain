@@ -10,7 +10,7 @@ import { autosave } from "./Edit";
 vi.mock("../Editor", () => ({
   Editor: ({ ref, initialValue, onChange, onSave, findLinks, language }: any) => {
     const [text, setText] = useState(initialValue);
-    useImperativeHandle(ref, () => ({ setValue: setText, format: (command: string) => setText(`${command}!`) }));
+    useImperativeHandle(ref, () => ({ setValue: setText, formatJson: () => (text.includes("bad") ? { error: "Unexpected token" } : (setText("{\n  \"a\": 1\n}\n"), onChange("{\n  \"a\": 1\n}\n"), undefined)), format: (command: string) => setText(`${command}!`) }));
     return (
       <>
         <textarea aria-label="Document text" data-language={language} value={text} onChange={(e) => (setText(e.target.value), onChange(e.target.value))} />
@@ -243,7 +243,7 @@ describe("Edit", () => {
     });
     render(<App auth={auth} />);
     const box = await screen.findByLabelText("Document text");
-    expect(box.getAttribute("data-language")).toBe("plain");
+    expect(box.getAttribute("data-language")).toBe("yaml");
     // No visual view, formatting toolbar or preview.
     expect(screen.queryByText("Visual")).toBeNull();
     expect(screen.queryByText("Raw")).toBeNull();
@@ -252,6 +252,46 @@ describe("Edit", () => {
     type("name: gadget\n");
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
     expect(calls.find((call) => call.method === "PUT")!.body).toEqual({ body: "name: gadget\n" });
+  });
+
+  it("offers Format for JSON only, and says why when the text is not JSON", async () => {
+    const data = document(id, "a/x.json", "x", '{"a":1}', { type: "json", version: "v1" });
+    stubApi([work], (call) => (call.path === docPath && call.method === "GET" ? data : call.method === "PUT" ? { ...data, version: "v2", merged: false } : undefined));
+    render(<App auth={auth} />);
+    const box = (await screen.findByLabelText("Document text")) as HTMLTextAreaElement;
+    expect(box.getAttribute("data-language")).toBe("json");
+    fireEvent.click(screen.getByRole("button", { name: "Format" }));
+    expect(box.value).toBe('{\n  "a": 1\n}\n');
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(box, { target: { value: "bad" } });
+    fireEvent.click(screen.getByRole("button", { name: "Format" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Not formatted: Unexpected token");
+  });
+
+  it("edits CSV as a table by default, saving the changed cell, and shows the raw text on request", async () => {
+    const data = document(id, "a/t.csv", "t", "name,qty\nbolt,4\n", { type: "csv", version: "v1" });
+    const calls = stubApi([work], (call) =>
+      call.path === docPath && call.method === "GET" ? data : call.method === "PUT" ? { ...data, body: "name,qty\nbolt,5\n", version: "v2", merged: false } : undefined,
+    );
+    render(<App auth={auth} />);
+    const qty = (await screen.findByLabelText("Row 2, column 2")) as HTMLInputElement;
+    expect(screen.queryByLabelText("Document text")).toBeNull();
+    fireEvent.change(qty, { target: { value: "5" } });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+    expect(calls.find((call) => call.method === "PUT")!.body).toEqual({ body: "name,qty\nbolt,5\n" });
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
+    expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toBe("name,qty\nbolt,5\n");
+    expect(screen.queryByLabelText("Row 2, column 2")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect((screen.getByLabelText("Row 2, column 2") as HTMLInputElement).value).toBe("5");
+  });
+
+  it("has no Format button for YAML", async () => {
+    const data = document(id, "a/x.yaml", "x", "a: 1\n", { type: "yaml", version: "v1" });
+    stubApi([work], (call) => (call.path === docPath && call.method === "GET" ? data : undefined));
+    render(<App auth={auth} />);
+    await screen.findByLabelText("Document text");
+    expect(screen.queryByRole("button", { name: "Format" })).toBeNull();
   });
 
   it("does not open a file that is not text in an editor", async () => {

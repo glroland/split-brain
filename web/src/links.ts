@@ -43,3 +43,13 @@ export function relativeLink(from: string, to: string): string {
 export function encodePath(path: string): string {
   return path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
 }
+
+/** The quick New document screen, opened on a folder. */
+export function newDocument(base: string, folder: string): string {
+  return folder ? `${base}/new?folder=${encodeURIComponent(folder)}` : `${base}/new`;
+}
+
+/** The Upload screen, opened on a folder. */
+export function uploadPage(base: string, folder: string): string {
+  return folder ? `${base}/upload?folder=${encodeURIComponent(folder)}` : `${base}/upload`;
+}

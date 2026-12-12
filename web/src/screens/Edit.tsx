@@ -3,12 +3,13 @@ import { actorLabel } from "../format";
 import { ApiError, loadPage } from "../api";
 import { useDomain, useSession } from "../context";
 import { lineDiff } from "../diff";
+import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
 import { Editor, type EditorHandle, type EditorMode, type LinkTarget } from "../Editor";
 import { useLoad } from "../hooks";
-import { FormatBar } from "../FormatBar";
+import { CodeBar, FormatBar } from "../FormatBar";
 import { Link, Problem } from "../Link";
 import { MarkdownView } from "../MarkdownView";
-import { isTextKind } from "../names";
+import { isTextKind, languageFor } from "../names";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Saved, type Summary } from "../types";
 
@@ -51,8 +52,10 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   const [pane, setPane] = useState<"write" | "preview">("write");
   const [editorKey, setEditorKey] = useState(0);
   const [mode, setMode] = useState<EditorMode>("visual");
+  const [csvView, setCsvView] = useState<CsvView>("table");
   // The markdown editor, its toolbar and the preview are only for markdown.
   const isMarkdown = initial.type === "markdown";
+  const isTable = initial.type === "csv" && csvView === "table";
 
   const draftRef = useRef(draft);
   const version = useRef(initial.version);
@@ -206,6 +209,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
         <span role="status">{label[status.kind]}</span>{" "}
         <button type="button" onClick={() => void save()} disabled={status.kind === "conflict"}>Save</button>{" "}
         <button type="button" onClick={() => void done()} disabled={status.kind === "conflict"}>Done</button>{" "}
+        {initial.type === "csv" && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
         {isMarkdown && (
           <span role="group" aria-label="View" className="modes">
             <button type="button" aria-pressed={mode === "visual"} onClick={() => setMode("visual")}>Visual</button>
@@ -226,24 +230,29 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
             </div>
           )}
           {isMarkdown && <FormatBar onFormat={(command) => editor.current?.format(command)} />}
-          <div className="panes" data-pane={pane} data-mode={isMarkdown ? mode : "raw"}>
-            <Editor
-              key={editorKey}
-              ref={editor}
-              initialValue={draft}
-              mode={mode}
-              language={isMarkdown ? "markdown" : "plain"}
-              from={initial.path}
-              onChange={change}
-              onSave={() => void save()}
-              findLinks={findLinks}
-            />
-            {isMarkdown && mode === "raw" && (
-              <div className="preview" aria-label="Preview">
-                <MarkdownView source={preview} from={initial.path} />
-              </div>
-            )}
-          </div>
+          <CodeBar kind={initial.type} editor={editor} />
+          {isTable ? (
+            <CsvTable value={draft} onChange={change} />
+          ) : (
+            <div className="panes" data-pane={pane} data-mode={isMarkdown ? mode : "raw"}>
+              <Editor
+                key={editorKey}
+                ref={editor}
+                initialValue={draft}
+                mode={mode}
+                language={languageFor(initial.type)}
+                from={initial.path}
+                onChange={change}
+                onSave={() => void save()}
+                findLinks={findLinks}
+              />
+              {isMarkdown && mode === "raw" && (
+                <div className="preview" aria-label="Preview">
+                  <MarkdownView source={preview} from={initial.path} />
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </section>

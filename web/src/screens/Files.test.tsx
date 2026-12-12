@@ -110,10 +110,9 @@ describe("Browse and New document", () => {
   });
 
   it("starts only text documents empty", async () => {
-    history.replaceState(null, "", `/d/${work.id}/browse`);
+    history.replaceState(null, "", `/d/${work.id}/browse?new=x.md`);
     browse();
     render(<App auth={auth} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New document" }));
     const dialog = within(await screen.findByRole("dialog"));
     const name = dialog.getByLabelText("File name");
     const create = dialog.getByRole("button", { name: "Create" }) as HTMLButtonElement;

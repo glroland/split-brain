@@ -1,3 +1,5 @@
+import { useState } from "react";
+import type { EditorHandle } from "./Editor";
 import type { MarkupCommand } from "./markup";
 
 const buttons: [MarkupCommand | "|", string, string][] = [
@@ -40,6 +42,29 @@ export function FormatBar({ onFormat }: { onFormat: (command: MarkupCommand) => 
             {shown}
           </button>
         ),
+      )}
+    </div>
+  );
+}
+
+/** The toolbar for JSON: lays the text out, or says why it cannot. Other code types have none yet. */
+export function CodeBar({ kind, editor }: { kind: string; editor: { current: EditorHandle | null } }) {
+  const [error, setError] = useState<string>();
+  if (kind !== "json") return null;
+  return (
+    <div className="format" role="toolbar" aria-label="JSON">
+      <button
+        type="button"
+        title="Lay the JSON out with indentation"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setError(editor.current?.formatJson()?.error)}
+      >
+        Format
+      </button>
+      {error && (
+        <span role="alert" className="problem">
+          Not formatted: {error}
+        </span>
       )}
     </div>
   );

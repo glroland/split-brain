@@ -3,16 +3,34 @@ import { Dialog } from "../Dialog";
 import { useDomain, useSession, useTree } from "../context";
 import { Editor, type EditorHandle } from "../Editor";
 import { FolderPicker } from "../FolderPicker";
-import { FormatBar } from "../FormatBar";
+import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
+import { CodeBar, FormatBar } from "../FormatBar";
 import { Problem } from "../Link";
-import { defaultTitle, isMarkdownName, join } from "../names";
-import { navigate } from "../router";
+import { defaultTitle, isTextKind, join, kindOf, languageFor } from "../names";
+import { navigate, useLocation } from "../router";
 import { canWrite, type DocumentFull } from "../types";
 
-/** The name as a file name: markdown, so `.md` is added when it is not already there. */
+/** What can be started here, with the extension that makes each type. */
+const TYPES = [
+  { kind: "markdown", label: "Markdown", ext: "md" },
+  { kind: "text", label: "Text", ext: "txt" },
+  { kind: "yaml", label: "YAML", ext: "yaml" },
+  { kind: "json", label: "JSON", ext: "json" },
+  { kind: "csv", label: "CSV", ext: "csv" },
+];
+
+/** The name as a file name. The extension chooses the type; a name without one of the types here is markdown, so `.md` is added. */
 export function quickFile(name: string): string {
   const trimmed = name.trim();
-  return isMarkdownName(trimmed) ? trimmed : `${trimmed}.md`;
+  const named = trimmed.includes(".") && trimmed.lastIndexOf(".") > 0;
+  return named && isTextKind(kindOf(trimmed)) ? trimmed : `${trimmed}.md`;
+}
+
+/** The name with another type's extension, replacing the extension of a type that is here. */
+function withExtension(name: string, ext: string): string {
+  const trimmed = name.trim();
+  const base = trimmed.lastIndexOf(".") > 0 && isTextKind(kindOf(trimmed)) ? trimmed.slice(0, trimmed.lastIndexOf(".")) : trimmed;
+  return `${base}.${ext}`;
 }
 
 /** Why a name cannot be a file name, or nothing when it can. */
@@ -47,9 +65,17 @@ export function Quick() {
   const { api } = useSession();
   const domain = useDomain();
   const { changed, reveal, revealed } = useTree();
-  // Taken once, when the screen opens: where the person was looking.
-  const [folder, setFolder] = useState(() => revealed?.folder ?? "");
-  const [first] = useState(() => defaultName());
+  // Where the person was looking, or the folder a menu or button named.
+  const asked = useLocation().search.get("folder");
+  const [folder, setFolder] = useState(() => asked ?? revealed?.folder ?? "");
+  // Asked again from the tree while this screen is open: follow it.
+  const was = useRef(asked);
+  useEffect(() => {
+    if (was.current === asked) return;
+    was.current = asked;
+    setFolder(asked ?? "");
+  }, [asked]);
+  const [first, setFirst] = useState(() => defaultName());
   const [name, setName] = useState(first);
   const [body, setBody] = useState("");
   const [choosing, setChoosing] = useState(false);
@@ -63,6 +89,10 @@ export function Quick() {
   // The cursor starts in the text; the name is there to accept or replace.
   useEffect(() => editor.current?.focus(), []);
 
+  const kind = kindOf(quickFile(name));
+  const isMarkdown = kind === "markdown";
+  const [csvView, setCsvView] = useState<CsvView>("table");
+  const isTable = kind === "csv" && csvView === "table";
   const problem = nameProblem(name);
   const ready = name.trim() !== "" && !problem;
 
@@ -120,6 +150,23 @@ export function Quick() {
             }
           }}
         />
+        <select
+          aria-label="Type"
+          value={kind}
+          onChange={(event) => {
+            const ext = TYPES.find((type) => type.kind === event.target.value)!.ext;
+            const next = withExtension(name, ext);
+            if (name === first) setFirst(next);
+            setName(next);
+            editor.current?.focus();
+          }}
+        >
+          {TYPES.map((type) => (
+            <option key={type.kind} value={type.kind}>
+              {type.label}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           className="primary"
@@ -150,18 +197,25 @@ export function Quick() {
         </p>
       )}
       {error && <Problem error={error} />}
-      <FormatBar onFormat={(command) => editor.current?.format(command)} />
-      <div className="panes" data-mode="visual">
-        <Editor
-          ref={editor}
-          initialValue=""
-          mode="visual"
-          from={join(folder, "x.md")}
-          onChange={setBody}
-          onSave={() => void save()}
-          findLinks={async () => []}
-        />
-      </div>
+      {isMarkdown && <FormatBar onFormat={(command) => editor.current?.format(command)} />}
+      <CodeBar kind={kind} editor={editor} />
+      {kind === "csv" && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
+      {isTable ? (
+        <CsvTable value={body} onChange={setBody} />
+      ) : (
+        <div className="panes" data-mode={isMarkdown ? "visual" : "raw"}>
+          <Editor
+            ref={editor}
+            initialValue={body}
+            mode="visual"
+            language={languageFor(kind)}
+            from={join(folder, "x.md")}
+            onChange={setBody}
+            onSave={() => void save()}
+            findLinks={async () => []}
+          />
+        </div>
+      )}
       {choosing && (
         <Dialog title="Choose a folder" onClose={() => setChoosing(false)}>
           <FolderPicker value={folder} onChange={setFolder} />

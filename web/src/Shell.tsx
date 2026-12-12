@@ -13,6 +13,7 @@ import { Quick } from "./screens/Quick";
 import { Search } from "./screens/Search";
 import { System } from "./screens/System";
 import { Trash } from "./screens/Trash";
+import { Upload } from "./screens/Upload";
 import { applyTheme, getTheme, type Theme } from "./theme";
 import { canWrite } from "./types";
 import { Tree } from "./Tree";
@@ -43,7 +44,7 @@ export function Shell() {
   const style = shown
     ? ({ "--domain": shown.colour, "--on-domain": readableOn(shown.colour) } as React.CSSProperties)
     : undefined;
-  const sections = ["new", "search", "trash", "admin"];
+  const sections = ["new", "upload", "search", "trash", "admin"];
   const here = (section: string) => {
     const prefix = `/d/${shown?.id}`;
     const named = sections.find((name) => path.startsWith(`${prefix}/${name}`));
@@ -85,6 +86,7 @@ export function Shell() {
           {shown && (
             <>
               {canWrite(shown) && <Link to={`${base}/new`} className={here("new")}>New</Link>}
+              {canWrite(shown) && <Link to={`${base}/upload`} className={here("upload")}>Upload</Link>}
               <Link to={`${base}/browse`} className={here("browse")}>Browse</Link>
               <Link to={`${base}/search`} className={here("search")}>Search</Link>
               {shown.role === "admin" && <Link to={`${base}/admin`} className={here("admin")}>Admin</Link>}
@@ -205,6 +207,7 @@ function Screen({ path }: { path: string }) {
   const history = match("/d/:domain/history/:id", path);
   if (history) return <History key={history.id} id={history.id!} />;
   if (match("/d/:domain/new", path)) return <Quick />;
+  if (match("/d/:domain/upload", path)) return <Upload />;
   if (match("/d/:domain/search", path)) return <Search />;
   if (match("/d/:domain/trash", path)) return <Trash />;
   const admin = match("/d/:domain/admin/:tab", path) ?? match("/d/:domain/admin", path);

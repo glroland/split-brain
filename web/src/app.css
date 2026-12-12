@@ -33,6 +33,9 @@
   --shadow: rgba(0, 0, 0, 0.45);
   --radius: 8px;
   --domain: #888888;
+  --syn-string: #6ee7b7;
+  --syn-number: #fbbf24;
+  --syn-keyword: #c4a7ff;
 }
 
 :root[data-theme="light"] {
@@ -58,6 +61,9 @@
   --del: rgba(220, 38, 38, 0.15);
   --hover: rgba(20, 40, 74, 0.06);
   --shadow: rgba(20, 40, 74, 0.18);
+  --syn-string: #0f766e;
+  --syn-number: #b45309;
+  --syn-keyword: #6d3fc4;
 }
 
 * {
@@ -506,7 +512,7 @@ label input {
   margin-top: 1.5rem;
 }
 
-.editor[data-language="plain"] .cm-content {
+.editor:not([data-language="markdown"]) .cm-content {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.9em;
 }
@@ -1340,3 +1346,90 @@ button.quick-folder:hover:not(:disabled) {
   text-decoration: underline;
 }
 
+
+/* --- Upload page ------------------------------------------------------- */
+
+.dropbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 18rem;
+  padding: 2rem;
+  border: 3px dashed var(--border-strong);
+  border-radius: calc(var(--radius) * 2);
+  font-size: 1.4rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dropbox .meta {
+  font-size: 1rem;
+}
+
+.dropbox:hover,
+.dropbox:focus-visible,
+.dropbox.over {
+  border-color: var(--accent-text);
+  background: var(--surface-2);
+}
+
+.dropbox[aria-disabled="true"] {
+  cursor: progress;
+}
+
+/* --- CSV table editor -------------------------------------------------- */
+
+.csv-edit .csv {
+  margin: 0 0 0.5rem;
+}
+
+.csv-edit td,
+.csv-edit th {
+  padding: 0;
+}
+
+.csv-edit input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 8rem;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+}
+
+.csv-edit th input {
+  font-weight: 700;
+}
+
+.csv-edit input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--surface);
+}
+
+.csv-edit .remove-columns td,
+.csv-edit tbody td:first-child {
+  border: 0;
+  text-align: center;
+}
+
+.csv-edit table button {
+  min-height: 0;
+  padding: 0 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  opacity: 0.5;
+}
+
+.csv-edit table button:hover:not(:disabled),
+.csv-edit table button:focus-visible {
+  color: var(--danger);
+  opacity: 1;
+}

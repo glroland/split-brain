@@ -7,7 +7,7 @@ import { defaultName, quickFile } from "./Quick";
 
 // CodeMirror needs a real layout engine; a textarea stands in for it here.
 vi.mock("../Editor", () => ({
-  Editor: ({ onChange }: any) => <textarea aria-label="Document text" onChange={(e) => onChange(e.target.value)} />,
+  Editor: ({ onChange, language }: any) => <textarea aria-label="Document text" data-language={language} onChange={(e) => onChange(e.target.value)} />,
 }));
 
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -24,6 +24,17 @@ describe("quickFile", () => {
     expect(quickFile("Plan")).toBe("Plan.md");
     expect(quickFile(" Plan.md ")).toBe("Plan.md");
     expect(quickFile("Plan.MD")).toBe("Plan.MD");
+  });
+});
+
+describe("quickFile types", () => {
+  it("keeps the extension of the types made here and adds .md to anything else", () => {
+    expect(quickFile("config.yaml")).toBe("config.yaml");
+    expect(quickFile("data.CSV")).toBe("data.CSV");
+    expect(quickFile("x.json")).toBe("x.json");
+    expect(quickFile("notes.txt")).toBe("notes.txt");
+    expect(quickFile("v1.2")).toBe("v1.2.md");
+    expect(quickFile("pic.png")).toBe("pic.png.md");
   });
 });
 
@@ -107,9 +118,56 @@ describe("the header", () => {
     stubApi(systemAdmin([home]), emptyFolder);
     render(<App auth={auth} />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["New", "Browse", "Search", "Admin"]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["New", "Upload", "Browse", "Search", "Admin"]);
     const system = screen.getByRole("link", { name: "System" });
     expect(system.textContent).toBe("");
     expect(system.querySelector("svg")).not.toBeNull();
+  });
+
+  it("follows the name's extension, and the Type box changes the extension", async () => {
+    const calls = stubApi([work], emptyFolder, (call) =>
+      call.method === "POST" ? new Response(JSON.stringify(document(id, "app.yaml", "app", "")), { status: 201 }) : undefined,
+    );
+    render(<App auth={auth} />);
+    const name = (await screen.findByLabelText("Document name")) as HTMLInputElement;
+    const type = screen.getByLabelText("Type") as HTMLSelectElement;
+    expect(type.value).toBe("markdown");
+    expect(screen.queryByLabelText("Formatting")).not.toBeNull();
+    expect(screen.getByLabelText("Document text").getAttribute("data-language")).toBe("markdown");
+    // The default name keeps its place as the one to accept or replace.
+    fireEvent.change(type, { target: { value: "yaml" } });
+    expect(name.value).toMatch(/^Notes - \d{8} \d\d\.\d\d\.\d\d [AP]M\.yaml$/);
+    expect(screen.queryByLabelText("Formatting")).toBeNull();
+    expect(screen.getByLabelText("Document text").getAttribute("data-language")).toBe("yaml");
+    fireEvent.focus(name);
+    expect(name.value).toBe("");
+    fireEvent.change(name, { target: { value: "app.json" } });
+    expect(type.value).toBe("json");
+    fireEvent.change(type, { target: { value: "yaml" } });
+    expect(name.value).toBe("app.yaml");
+    fireEvent.change(name, { target: { value: "plain" } });
+    expect(type.value).toBe("markdown");
+    fireEvent.change(name, { target: { value: "app.yaml" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${id}`));
+    expect(calls.find((call) => call.method === "POST")!.body).toEqual({ path: "app.yaml", title: "app", body: "" });
+  });
+
+  it("starts a CSV as a table, saving what was typed in its cells", async () => {
+    const calls = stubApi([work], emptyFolder, (call) =>
+      call.method === "POST" ? new Response(JSON.stringify(document(id, "t.csv", "t", "")), { status: 201 }) : undefined,
+    );
+    render(<App auth={auth} />);
+    const name = (await screen.findByLabelText("Document name")) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "t.csv" } });
+    expect(screen.queryByLabelText("Document text")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add column" }));
+    fireEvent.change(screen.getByLabelText("Row 1, column 1"), { target: { value: "title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect((screen.getByLabelText("Row 1, column 1") as HTMLInputElement).value).toBe("title");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${id}`));
+    expect(calls.find((call) => call.method === "POST")!.body).toEqual({ path: "t.csv", title: "t", body: "title\n" });
   });
 });

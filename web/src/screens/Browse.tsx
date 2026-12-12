@@ -4,9 +4,9 @@ import { useDomain, useSession } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Link, Problem } from "../Link";
-import { encodePath } from "../links";
+import { encodePath, newDocument, uploadPage } from "../links";
 import { folderOf } from "../names";
-import { useLocation } from "../router";
+import { navigate, useLocation } from "../router";
 import { canWrite, type Folder } from "../types";
 
 export function Browse({ path }: { path: string }) {
@@ -60,8 +60,11 @@ export function Browse({ path }: { path: string }) {
       )}
       {canWrite(domain) && (
         <p className="actions">
-          <button type="button" onClick={() => setDialog("document")}>
+          <button type="button" onClick={() => navigate(newDocument(base, path))}>
             New document
+          </button>{" "}
+          <button type="button" onClick={() => navigate(uploadPage(base, path))}>
+            Upload document
           </button>{" "}
           <button type="button" onClick={() => setDialog("folder")}>
             New folder

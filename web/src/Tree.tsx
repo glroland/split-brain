@@ -1,10 +1,10 @@
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
-import { NewDocumentDialog, NewFolderDialog } from "./CreateDialogs";
+import { NewFolderDialog } from "./CreateDialogs";
 import { MoveDialog, PropertiesDialog, TrashDocumentDialog, TrashFolderDialog } from "./TreeDialogs";
 import { useDomain, useSession, useTree } from "./context";
 import { Problem } from "./Link";
-import { encodePath } from "./links";
+import { encodePath, newDocument, uploadPage } from "./links";
 import { defaultTitle, folderOf, isTextKind, join } from "./names";
 import { match, navigate, useLocation } from "./router";
 import { canWrite, type Folder, type Summary } from "./types";
@@ -21,7 +21,6 @@ const toError = (failure: unknown) => (failure instanceof Error ? failure : new 
 type Target = { folder: string } | { doc: Summary };
 
 type Dialog =
-  | { kind: "new-document"; folder: string }
   | { kind: "new-folder"; folder: string }
   | { kind: "move"; doc: Summary }
   | { kind: "trash-document"; doc: Summary }
@@ -60,7 +59,6 @@ export function Tree() {
   const [busy, setBusy] = useState(false);
   const tree = useRef<HTMLUListElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const pickInto = useRef<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -217,14 +215,11 @@ export function Tree() {
         },
       },
       null,
-      writable && { label: "New document…", onSelect: () => setDialog({ kind: "new-document", folder }) },
+      writable && { label: "New document…", onSelect: () => navigate(newDocument(base, folder)) },
       writable && { label: "New folder…", onSelect: () => setDialog({ kind: "new-folder", folder }) },
       writable && {
-        label: "Add files…",
-        onSelect: () => {
-          pickInto.current = folder;
-          picker.current?.click();
-        },
+        label: "Upload files…",
+        onSelect: () => navigate(uploadPage(base, folder)),
       },
       null,
       { label: expanded.has(folder) ? "Collapse" : "Expand", onSelect: () => toggle(folder) },
@@ -503,8 +498,7 @@ export function Tree() {
             hidden
             aria-label="Files"
             onChange={(event) => {
-              void send(pickInto.current ?? into, Array.from(event.target.files ?? []));
-              pickInto.current = null;
+              void send(into, Array.from(event.target.files ?? []));
               event.target.value = "";
             }}
           />
@@ -540,8 +534,6 @@ export function Tree() {
 
 function TreeDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void }) {
   switch (dialog.kind) {
-    case "new-document":
-      return <NewDocumentDialog folder={dialog.folder} onClose={onClose} />;
     case "new-folder":
       return <NewFolderDialog parent={dialog.folder} onClose={onClose} />;
     case "move":
