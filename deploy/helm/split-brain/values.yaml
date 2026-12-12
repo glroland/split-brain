@@ -4,7 +4,7 @@ image:
   registry: registry.home.glroland.com
   repository: split-brain
   # Empty means the chart's appVersion.
-  tag: "4"
+  tag: "5"
   pullPolicy: IfNotPresent
   # Names of existing pull secrets, as [{name: ...}].
   pullSecrets: []
