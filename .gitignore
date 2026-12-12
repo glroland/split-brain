@@ -11,6 +11,7 @@
 /dist/
 /target/
 /api/target/
+/mcp/target/
 /web/node_modules/
 /web/dist/
 *.tsbuildinfo

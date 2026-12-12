@@ -670,6 +670,7 @@ async fn search(
             },
             "type" => query.kind = Some(index::clean_filter("type", &value)?),
             "status" => query.status = Some(document::clean_status(&value)?),
+            "exclude_status" => query.exclude_status = Some(document::clean_status(&value)?),
             "updated_after" => query.updated_after = Some(index::clean_date(&value)?),
             "updated_before" => query.updated_before = Some(index::clean_date(&value)?),
             "limit" => query.limit = page_size(&value)?,

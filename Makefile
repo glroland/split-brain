@@ -6,19 +6,23 @@ REGISTRY ?= registry.example.com
 PROJECT  ?= split-brain
 CHART    := deploy/helm/split-brain
 VALUES   := deploy/values.local.yaml
-MODULES  := api web
+MODULES  := api web mcp
+# The modules that ship as container images. The MCP server's image is still to do.
+IMAGE_MODULES := api web
 API_PORT ?= 8443
 WEB_PORT ?= 5173
-export ENGINE API_PORT WEB_PORT
+MCP_PORT ?= 8445
+export ENGINE API_PORT WEB_PORT MCP_PORT
 
-.PHONY: help install build test lint images push test-images test-keycloak chart-test package release deploy dev run-api run-web run-keycloak clean check-registry
+.PHONY: help install build test lint images push test-images test-keycloak chart-test package release deploy dev run-api run-web run-mcp run-keycloak clean check-registry
 
 help:
 	@echo "make install      check the tools and fetch the dependencies for building and testing"
 	@echo "make run-api      run the API locally over plain HTTP (port $(API_PORT))"
 	@echo "make run-web      run the web app locally over plain HTTP (port $(WEB_PORT))"
+	@echo "make run-mcp      run the MCP server locally over plain HTTP (port $(MCP_PORT)), against a running API"
 	@echo "make run-keycloak run only the throwaway Keycloak (port 8444)"
-	@echo "make dev          run both, plus a throwaway Keycloak"
+	@echo "make dev          run the API, web app and MCP server, plus a throwaway Keycloak"
 	@echo "make build        compile every module"
 	@echo "make test         lint and test every module and the chart"
 	@echo "make images       build the linux/amd64 container images"
@@ -36,6 +40,7 @@ install:
 		test -z "$$missing" || { echo "Missing tools:$$missing" >&2; exit 1; }
 	@cargo fmt --version >/dev/null && cargo clippy --version >/dev/null || { echo "Run: rustup component add rustfmt clippy" >&2; exit 1; }
 	cd api && cargo fetch --locked
+	cd mcp && cargo fetch --locked
 	cd web && npm ci --no-audit --no-fund
 
 build lint:
@@ -50,7 +55,7 @@ test: chart-test
 	@set -e; for module in $(MODULES); do $(MAKE) -C $$module test; done
 
 images:
-	@set -e; for module in $(MODULES); do $(MAKE) -C $$module image; done
+	@set -e; for module in $(IMAGE_MODULES); do $(MAKE) -C $$module image; done
 
 test-images: images
 	scripts/test-images.sh
@@ -65,7 +70,7 @@ check-registry:
 	@test "$(REGISTRY)" != registry.example.com || { echo "Set REGISTRY in config.mk"; exit 1; }
 
 push: check-registry
-	@set -e; for module in $(MODULES); do $(MAKE) -C $$module push; done
+	@set -e; for module in $(IMAGE_MODULES); do $(MAKE) -C $$module push; done
 
 # The git tag is created last and only locally; push it when you are ready.
 release: check-registry
@@ -89,6 +94,9 @@ run-api:
 
 run-web:
 	@scripts/run.sh web
+
+run-mcp:
+	@scripts/run.sh mcp
 
 run-keycloak:
 	@scripts/keycloak.sh run

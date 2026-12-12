@@ -157,6 +157,7 @@ Everything stored is a document, and its type decides how it is shown, edited an
 | F78 | List a domain's tags with the number of documents using each, optionally filtered by prefix | 1a |
 | F79 | Find documents by one or more tags, matching any or all, alone or combined with word search and other filters | 1a |
 | F80 | Agents can list tags, search by tag and add or remove tags through MCP | 1b |
+| F89 | Through MCP, an agent works in one domain at a time, as read or read/write, and can never administer anything, permanently remove anything, view the trash or restore from it (it can move a document to the trash), or delete or rename a tag (it can add a tag to a document and take one off) | 1b |
 
 ### History and safety
 

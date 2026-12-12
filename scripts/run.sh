@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the API or the web app on this machine, in the foreground.
-# Usage: scripts/run.sh api|web
+# Runs the API, the web app or the MCP server on this machine, in the foreground.
+# Usage: scripts/run.sh api|web|mcp
 #
 # Plain HTTP by default, which is for local development only. Set DEV_TLS=1
 # for HTTPS with a throwaway local certificate (`make dev` does).
@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 tls=$PWD/.dev/tls
 api_port=${API_PORT:-8443}
 web_port=${WEB_PORT:-5173}
+mcp_port=${MCP_PORT:-8445}
 
 mkdir -p .dev target/data
 chmod 700 .dev
@@ -22,10 +23,13 @@ api_common=(SPLIT_BRAIN_DATA_DIR="$PWD/target/data"
 
 if [[ ${DEV_TLS:-} == 1 ]]; then
     api_env=(SPLIT_BRAIN_TLS_CERT="$tls/tls.crt" SPLIT_BRAIN_TLS_KEY="$tls/tls.key")
+    mcp_env=(SPLIT_BRAIN_TLS_CERT="$tls/tls.crt" SPLIT_BRAIN_TLS_KEY="$tls/tls.key"
+        SPLIT_BRAIN_MCP_API_URL=https://localhost:"$api_port" SPLIT_BRAIN_MCP_API_CA_FILE="$tls/tls.crt")
     web_env=(SPLIT_BRAIN_DEV_TLS_CERT="$tls/tls.crt" SPLIT_BRAIN_DEV_TLS_KEY="$tls/tls.key"
         SPLIT_BRAIN_DEV_API_SCHEME=https NODE_EXTRA_CA_CERTS="$tls/tls.crt")
 else
     api_env=(SPLIT_BRAIN_INSECURE_HTTP=true)
+    mcp_env=(SPLIT_BRAIN_INSECURE_HTTP=true SPLIT_BRAIN_MCP_API_URL=http://localhost:"$api_port")
     web_env=(SPLIT_BRAIN_DEV_API_SCHEME=http)
 fi
 
@@ -35,6 +39,10 @@ api)
     (cd api && cargo build --locked)
     exec env SPLIT_BRAIN_LISTEN=127.0.0.1:"$api_port" "${api_common[@]}" "${api_env[@]}" api/target/debug/split-brain-api
     ;;
+mcp)
+    (cd mcp && cargo build --locked)
+    exec env SPLIT_BRAIN_MCP_LISTEN=127.0.0.1:"$mcp_port" "${mcp_env[@]}" mcp/target/debug/split-brain-mcp
+    ;;
 web)
     [[ -x web/node_modules/.bin/vite ]] || (cd web && npm ci --no-audit --no-fund)
     cd web
@@ -42,7 +50,7 @@ web)
         "${web_env[@]}" node_modules/.bin/vite
     ;;
 *)
-    echo "usage: $0 api|web" >&2
+    echo "usage: $0 api|web|mcp" >&2
     exit 2
     ;;
 esac

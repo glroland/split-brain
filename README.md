@@ -17,6 +17,7 @@ Run each in its own terminal.
 make run-keycloak  # the throwaway Keycloak, https://localhost:8444
 make run-api       # http://localhost:8443/api/v1/health
 make run-web       # http://localhost:5173
+make run-mcp       # http://localhost:8445/health, MCP at /mcp
 ```
 
 The API starts without Keycloak, but only the health check works until it is
@@ -28,14 +29,18 @@ API. To use other ports, pass `API_PORT` and `WEB_PORT`, giving `API_PORT` to
 both commands. Add `DEV_TLS=1` to either to use HTTPS with a throwaway local
 certificate instead. Press Ctrl-C to stop.
 
-To run both together over HTTPS, with a throwaway Keycloak:
+The MCP server needs the API running and takes an access token as a bearer
+token on every request. Give `MCP_PORT` to change its port.
+
+To run them all together over HTTPS, with a throwaway Keycloak:
 
 ```sh
 make dev
 ```
 
 This serves the web app at <https://localhost:5173>, the API at
-<https://localhost:8443/api/v1/health> and a throwaway Keycloak at
+<https://localhost:8443/api/v1/health>, the MCP server at
+<https://localhost:8445/mcp> and a throwaway Keycloak at
 <https://localhost:8444>. Your browser will warn about the self-signed local
 certificate.
 

@@ -203,6 +203,8 @@ pub struct SearchQuery {
     pub any_tag: bool,
     pub kind: Option<String>,
     pub status: Option<String>,
+    /// Leaves out documents with this status. Documents with no status stay.
+    pub exclude_status: Option<String>,
     /// Inclusive.
     pub updated_after: Option<String>,
     /// Exclusive.
@@ -246,6 +248,10 @@ pub fn search(conn: &Connection, query: &SearchQuery) -> Result<Vec<Hit>, ApiErr
             sql.push_str(&format!(" AND {column} = ?"));
             args.push(Value::Text(value.clone()));
         }
+    }
+    if let Some(status) = &query.exclude_status {
+        sql.push_str(" AND d.status IS NOT ?");
+        args.push(Value::Text(status.clone()));
     }
     if let Some(after) = &query.updated_after {
         sql.push_str(" AND d.updated >= ?");

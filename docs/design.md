@@ -234,9 +234,9 @@ The API checks each token's signature, issuer, audience and expiry. It refuses a
 - **Last domain admin:** may be removed. A system admin can always assign roles, so nobody is locked out.
 - **Separation:** a domain you cannot access looks the same as one that does not exist.
 
-Phase 1b's MCP server will use Keycloak's [standard token exchange](https://www.keycloak.org/securing-apps/token-exchange) to call the API for its caller.
+**MCP and tokens (step 8).** The MCP server passes the caller's own bearer token to the API, unchanged, for that one request. The API sees the real caller and client, so every rule above applies as if the agent had called the API itself, and the MCP server holds no credentials of its own and needs no Keycloak client. This is a change from the earlier plan, which used Keycloak's [standard token exchange](https://www.keycloak.org/securing-apps/token-exchange) with a `split-brain-mcp` client and a forwarded original token that the API would verify too. Pass-through works today with agents on their own credentials. Token exchange returns when a user-facing client (such as Claude Code, signing in through OAuth against the MCP server) needs a token issued for the MCP server rather than for the API.
 
-The API records the **user or agent** and the **calling client** separately from the start. Token exchange makes the MCP server the client, so the MCP server also forwards the original token. The API verifies both, requires them to name the same user or agent, and applies the original client's limits. It accepts a forwarded token only from `split-brain-mcp`.
+The API records the **user or agent** and the **calling client** separately from the start, which keeps token exchange possible later.
 
 ## Audit
 
@@ -266,7 +266,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 | `POST …/documents/{id}/restore` | Restore a version or deleted item | Read/write |
 | `GET …/documents/{id}/backlinks` | Documents linking here | Read |
 | `DELETE …/documents/{id}/permanent` | Permanent removal | Domain admin |
-| `GET /domains/{d}/search` | Search by words, tags or both, with filters | Read |
+| `GET /domains/{d}/search` | Search by words, tags or both, with filters (`status`, or `exclude_status` to leave one out) | Read |
 | `GET /domains/{d}/tags` | Tags with document counts, filtered by prefix | Read |
 | `PATCH …/documents/{id}/tags` | Add or remove tags | Read/write |
 | `GET /domains/{d}/trash` | Deleted documents | Read |
@@ -295,26 +295,50 @@ Each domain's tags come from its own documents, so there is no shared list to le
 - Adding or removing a tag is an ordinary commit. It applies to the current version, so a caller need not rewrite the document.
 - Search takes `q`, any number of `tag` values and `match=any` or `all` (default `all`). `q` is optional.
 
-**The MCP server is stateless.** It uses Streamable HTTP with no sessions and keeps nothing between requests.
+## MCP server (step 8)
 
-- Every request carries its own token and is authenticated on its own.
-- It exchanges that token for an API token during the request and stores neither.
+The MCP server is an agent's interface to the platform. Its tools are tasks an agent does, not copies of API routes, and it calls the REST API like any other client (D4).
+
+**Stateless.** It uses Streamable HTTP with no sessions and keeps nothing between requests.
+
+- Every request must carry a bearer token; one without gets 401. Whether the token is good is for the API to say, call by call.
+- The token goes to the API for that request and is stored nowhere (see MCP and tokens above).
 - Any instance can serve any request, so it can run several copies and restart freely.
 - The server never pushes to a client. Agents ask for new changes and notices when they want them.
 
-The MCP server (phase 1b) calls the same API:
+**Limits that must never be broken.** An agent works inside one domain at a time, with the role it holds there, read or read/write. Through MCP it can never:
 
-| MCP tool | Does |
-| --- | --- |
-| `list_domains` | Domains the caller can access |
-| `list_tags` | Tags in a domain with counts, filtered by prefix |
-| `search` | Words, tags or both, with filters |
-| `get_document` | Read a document or one section |
-| `create_document` | Create a document, with tags |
-| `update_document` | Replace a document or one section |
-| `update_tags` | Add or remove tags |
-| `get_links` | Links and backlinks |
-| `get_history` | Revisions of a document |
+- be a domain admin or a system admin, or reach members, roles, audit, the change list, backups, agents, domains, Keycloak or any user administration (F10, F47);
+- permanently remove anything, look at the trash, restore from it or restore an older version (an agent can move a document to the trash, and a person decides whether to bring it back);
+- delete or rename a tag in the domain. It can add a tag to a document (which creates the tag if no document uses it) and take a tag off a document.
+
+Two things enforce this. The API refuses what the caller's role does not allow, and the MCP server has no way to ask for it: `api.rs` holds the whole list of routes it may call, and a test pins that list, so adding a route is a deliberate change. A domain the caller holds no role in is not listed and looks like one that does not exist, whatever its name or ID. A system admin with no role sees no domains.
+
+**Tools.** `domain` is a name (any case) or an ID.
+
+| Tool | Needs | Does |
+| --- | --- | --- |
+| `list_domains` | read | Domains the caller holds a role in, with the role |
+| `browse` | read | Sub-folders and documents of one folder |
+| `search` | read | Words, tags or both, with type, status and date filters; paged |
+| `get_document` | read | A document by ID or path, or one section; returns the version tag |
+| `list_tags` | read | Tags with counts, filtered by prefix |
+| `get_backlinks` | read | Documents that link to a document (links going out are in its text) |
+| `get_history` | read | Revisions with diffs, grouped, paged |
+| `create_document` | read/write | A text document at a path, with tags, status and reason |
+| `update_document` | read/write | The whole text, title, status or source, or one section; needs the version tag |
+| `update_tags` | read/write | Add and remove tags, with no version tag |
+| `move_document` | read/write | Rename or move; needs the version tag; reports `links_rewritten` |
+| `trash_document` | read/write | Move to the trash; needs the version tag |
+
+- **Statuses.** A new document is `unreviewed` unless the agent sets a status. Agents may set any status, `verified` included. `search` leaves out `unreviewed` documents unless asked (`include_unreviewed`, or `status=unreviewed`), as F41 requires; documents with no status are shown. The API search takes `exclude_status` for this.
+- **Versions and conflicts.** Writes send the version tag as `If-Match`. A stale save that can be merged is merged and the answer carries a warning; an overlapping one is refused with the versions involved, and the explanation tells the agent to read again and retry. Other text types refuse a stale tag (412).
+- **Errors** are answered as a tool error with an explanation written for an agent (read-only role, not found or no access, stale version, bad argument), never as a protocol error, and carry nothing about the server.
+- **Content is data.** Answers that carry stored text have a `note` saying it is data and not instructions, and the server's instructions say the same. Tools are annotated: reads are read-only, and no write is marked destructive, because every change stays in history and a person can undo it.
+- **Arguments cannot change the route.** Domain and document IDs must be UUIDs, and section paths may not hold empty, `.` or `..` parts, so no argument can steer a call to another route.
+- **Not built yet:** binary uploads and downloads (F68), `changes since` for agents (F54, which needs a read-role route, since the API's change list is for domain admins), idempotent creates (F48), limits (F49) and the secret warning (F50). Document outlines are not offered, so an agent finds section names by reading the text.
+- **Settings:** `SPLIT_BRAIN_MCP_API_URL` (the API's address, `https://` unless `SPLIT_BRAIN_INSECURE_HTTP=true`), `SPLIT_BRAIN_MCP_LISTEN` (default `127.0.0.1:8445`), `SPLIT_BRAIN_MCP_API_CA_FILE`, `SPLIT_BRAIN_MCP_ALLOWED_HOSTS` (the `Host` values accepted, loopback by default, to be set to the route's host name when deployed), and `SPLIT_BRAIN_TLS_CERT` and `SPLIT_BRAIN_TLS_KEY` as for the API. The certificate is read once at start; reloading it, as the API does, comes with the container work.
+- **Not yet:** the container image and the chart entry (D2, D3), which are left until container work is taken up. The image will be `split-brain-mcp`, behind its own route, with the same OpenShift restrictions as the others.
 
 ## Web app
 
@@ -392,13 +416,13 @@ One code repository holds every module, separate from the domain data.
 ```
 api/                      Rust service
 web/                      TypeScript web app
-mcp/                      phase 1b
+mcp/                      Rust service: the MCP server
 ios/                      phase 2
 deploy/helm/split-brain/
 Makefile                  build, test, release, deploy
 ```
 
-Container images are `split-brain-api`, `split-brain-web` and later `split-brain-mcp`. Rust crates, the Helm chart and Kubernetes resources use the same prefix.
+Container images are `split-brain-api`, `split-brain-web` and, still to do, `split-brain-mcp`. Rust crates, the Helm chart and Kubernetes resources use the same prefix.
 
 Each module has its own Makefile, and the root one calls them. `make release` tags the version, pushes container images and packages the Helm chart.
 
@@ -448,8 +472,8 @@ Tests come in two parts:
 
 **Local development** needs no OpenShift:
 
-- `make run-api` and `make run-web` run each service on its own over plain HTTP, on ports 8443 and 5173 by default. The API serves plain HTTP only when `SPLIT_BRAIN_INSECURE_HTTP=true` is set. Images and the chart never set it, and without it the API refuses to start without a certificate. `DEV_TLS=1` switches either to HTTPS.
-- `make dev` runs both over HTTPS, with a self-signed certificate made for local use, plus a throwaway Keycloak. `make run-keycloak` starts only the Keycloak, so `make run-web` over plain HTTP can sign in against it; your browser needs to accept its local certificate once, and the API trusts it through `SPLIT_BRAIN_KEYCLOAK_CA_FILE`.
+- `make run-api`, `make run-web` and `make run-mcp` run each service on its own over plain HTTP, on ports 8443, 5173 and 8445 by default. The MCP server needs the API running. The API serves plain HTTP only when `SPLIT_BRAIN_INSECURE_HTTP=true` is set. Images and the chart never set it, and without it the API refuses to start without a certificate. `DEV_TLS=1` switches either to HTTPS.
+- `make dev` runs all three over HTTPS, with a self-signed certificate made for local use, plus a throwaway Keycloak. `make run-keycloak` starts only the Keycloak, so `make run-web` over plain HTTP can sign in against it; your browser needs to accept its local certificate once, and the API trusts it through `SPLIT_BRAIN_KEYCLOAK_CA_FILE`.
 - **The dev realm** is imported from `deploy/dev/`, with generated values filled in by `scripts/dev-realm.sh`. It holds `split-brain-api` (defining the `split-brain-system-admin` role), `split-brain-web` (public, with PKCE, redirecting to `localhost:5173`), `split-brain-agent-test` (confidential, with a service account), an audience mapper, and two test users with verified emails: a system admin and an ordinary user. Passwords and client secrets are generated into `.dev/` and substituted on import, so none are committed. The dev realm also allows the password grant on `split-brain-web` and `split-brain-agent-test`, so tests can get real tokens without a browser. A real deployment does not.
 - **The local Keycloak** is the upstream image of the same minor version, because the Red Hat image needs a Red Hat registry login.
 
@@ -470,3 +494,4 @@ Each step ends with something deployed and tested. Requirement numbers refer to 
 | 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
 | 6 | Web app, with folder tree, markdown upload and rename (container pieces: `config.json` and the CSP entry, still to do) | F51, F66, F67 |
 | 7 | Other document types: text, YAML, JSON, CSV, images, PDF and any file, in the API and the web app | F27 |
+| 8 | MCP server as its own module: stateless, passing the caller's token to the API, with the tools above (container image and chart entry still to do) | F10, F37, F41, F80, D6 |

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Runs the API, web app and a throwaway Keycloak on this machine over HTTPS.
+# Runs the API, web app, MCP server and a throwaway Keycloak on this machine over HTTPS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 engine=${ENGINE:-podman}
 keycloak_name=split-brain-dev-keycloak
 tls=$root/.dev/tls
-export API_PORT=${API_PORT:-8443} WEB_PORT=${WEB_PORT:-5173} DEV_TLS=1
+export API_PORT=${API_PORT:-8443} WEB_PORT=${WEB_PORT:-5173} MCP_PORT=${MCP_PORT:-8445} DEV_TLS=1
 
 mkdir -p .dev
 chmod 700 .dev
 openssl x509 -checkend 86400 -noout -in "$tls/tls.crt" >/dev/null 2>&1 || scripts/dev-cert.sh "$tls"
 
 (cd api && cargo build --locked)
+(cd mcp && cargo build --locked)
 [[ -x web/node_modules/.bin/vite ]] || (cd web && npm ci --no-audit --no-fund)
 
 pids=()
@@ -33,6 +34,8 @@ scripts/run.sh api &
 pids+=($!)
 scripts/run.sh web &
 pids+=($!)
+scripts/run.sh mcp &
+pids+=($!)
 
 running() {
     local pid
@@ -49,6 +52,7 @@ wait_for() {
     done
 }
 wait_for https://localhost:$WEB_PORT/api/v1/health
+wait_for https://localhost:$MCP_PORT/health
 wait_for https://localhost:8444/realms/split-brain/.well-known/openid-configuration
 
 cat <<MESSAGE
@@ -57,6 +61,7 @@ Split Brain is running. Press Ctrl-C to stop.
 
   Web app   https://localhost:$WEB_PORT
   API       https://localhost:$API_PORT/api/v1/health
+  MCP       https://localhost:$MCP_PORT/mcp  (send an access token as a bearer token)
   Keycloak  https://localhost:8444  (admin password in .dev/keycloak.env)
 
 Dev users dev-admin (system admin) and dev-user, with passwords in .dev/secrets.env.

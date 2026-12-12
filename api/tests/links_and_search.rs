@@ -469,6 +469,9 @@ async fn words_are_found_with_their_filters() {
         .await;
     assert_eq!(status, OK);
     assert_eq!(s.search("status=verified").await, ["Unrelated"]);
+    // `exclude_status` leaves out one status; documents with none stay.
+    assert_eq!(s.search("exclude_status=verified").await.len(), 2);
+    assert_eq!(s.search("exclude_status=unreviewed").await.len(), 3);
     assert_eq!(s.search("type=markdown").await.len(), 3);
     assert!(s.search("type=image").await.is_empty());
     assert_eq!(
@@ -484,6 +487,7 @@ async fn words_are_found_with_their_filters() {
     for bad in [
         "match=some",
         "status=great",
+        "exclude_status=great",
         "updated_after=yesterday",
         "limit=0",
         "limit=201",
