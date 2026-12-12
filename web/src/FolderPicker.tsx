@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ROOT_LABEL } from "./Tree";
 import { useDomain, useSession, useTree } from "./context";
 import { createFolder } from "./documentActions";
 import { Problem } from "./Link";
@@ -111,14 +112,14 @@ export function FolderPicker({ value, onChange }: { value: string; onChange: (pa
   return (
     <div className="folder-picker">
       <ul role="tree" aria-label="Folders" className="picker-tree">
-        {row("", domain.name)}
+        {row("", ROOT_LABEL)}
       </ul>
       {error && <Problem error={error} />}
       {canWrite(domain) &&
         (adding ? (
           <div className="picker-new">
             <label>
-              New folder in {value ? `“${value}”` : `“${domain.name}”`}
+              New folder in {value ? `“${value}”` : `“${ROOT_LABEL}”`}
               <input
                 data-autofocus
                 value={name}

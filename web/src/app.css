@@ -931,6 +931,7 @@ button.tag {
 
 .tree,
 .tree ul {
+  font-size: 0.85rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -947,7 +948,7 @@ button.tag {
 .tree .row {
   display: flex;
   align-items: center;
-  min-height: 2.1rem;
+  min-height: 1.9rem;
   border-radius: 6px;
   border: 1px solid transparent;
   transition: background-color 0.12s ease;

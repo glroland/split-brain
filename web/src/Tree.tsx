@@ -32,6 +32,9 @@ function carriesFiles(event: Event): boolean {
   return Array.from((event as globalThis.DragEvent).dataTransfer?.types ?? []).includes("Files");
 }
 
+/** What the top of the tree is called; the domain name would be confusing there. */
+export const ROOT_LABEL = "/";
+
 /** The sidebar: the domain's folders and documents, opened as you go. */
 export function Tree() {
   const { api } = useSession();
@@ -456,7 +459,7 @@ export function Tree() {
   const into = activeFolder ?? "";
   return (
     <nav aria-label="Documents" className="tree-nav" {...target("")}>
-      <ul role="tree" aria-label={domain.name} className="tree" ref={tree} onKeyDown={onKeyDown} onFocus={(event) => {
+      <ul role="tree" aria-label="Documents" className="tree" ref={tree} onKeyDown={onKeyDown} onFocus={(event) => {
         const key = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset.key;
         if (key) setFocus(key);
       }}>
@@ -469,7 +472,7 @@ export function Tree() {
           tabIndex={focus === "f:" ? 0 : -1}
         >
           <div className={`row${activeFolder === "" ? " current" : ""}${dropOn === "" ? " drop" : ""}`} {...target("")} {...menuProps({ folder: "" }, "f:")}>
-            <button type="button" className="twist" tabIndex={-1} aria-label={`${isOpen ? "Collapse" : "Expand"} ${domain.name}`} onClick={() => toggle("")}>
+            <button type="button" className="twist" tabIndex={-1} aria-label={`${isOpen ? "Collapse" : "Expand"} ${ROOT_LABEL}`} onClick={() => toggle("")}>
               {isOpen ? "▾" : "▸"}
             </button>
             <a
@@ -481,9 +484,9 @@ export function Tree() {
                 navigate(`${base}/browse`);
               }}
             >
-              {domain.name}
+              {ROOT_LABEL}
             </a>
-            {actionsButton({ folder: "" }, "f:", domain.name)}
+            {actionsButton({ folder: "" }, "f:", ROOT_LABEL)}
           </div>
           {isOpen && contents("")}
         </li>
@@ -525,7 +528,7 @@ export function Tree() {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          label={"doc" in menu.target ? menu.target.doc.title : menu.target.folder || domain.name}
+          label={"doc" in menu.target ? menu.target.doc.title : menu.target.folder || ROOT_LABEL}
           items={menuItems(menu.target)}
           onClose={closeMenu}
         />

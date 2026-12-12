@@ -49,7 +49,7 @@ describe("the tree's right-click menu", () => {
     expect(names()).toEqual(["Open", "New document…", "New folder…", "Add files…", "Expand", "Copy path", "Move to trash…", "Properties"]);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
-    rightClick(tree().getByText("Work"));
+    rightClick(tree().getByText("/"));
     expect(names()).not.toContain("Move to trash…");
     expect(names()).not.toContain("Copy path");
   });
@@ -162,7 +162,7 @@ describe("making folders and documents", () => {
     stubApi([work], folders);
     render(<App auth={auth} />);
     await ready();
-    rightClick(tree().getByText("Work"));
+    rightClick(tree().getByText("/"));
     fireEvent.click(menu().getByText("New folder…"));
     const dialog = within(await screen.findByRole("dialog"));
     const create = dialog.getByRole("button", { name: "Create" }) as HTMLButtonElement;
@@ -185,7 +185,7 @@ describe("making folders and documents", () => {
     rightClick(tree().getByText("top"));
     // A document has no "new" action; the top folder does.
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    rightClick(tree().getByText("Work"));
+    rightClick(tree().getByText("/"));
     fireEvent.click(menu().getByText("New document…"));
     const dialog = within(await screen.findByRole("dialog"));
     const picker = within(dialog.getByRole("tree", { name: "Folders" }));
