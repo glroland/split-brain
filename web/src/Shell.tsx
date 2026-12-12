@@ -87,7 +87,6 @@ export function Shell() {
               {canWrite(shown) && <Link to={`${base}/new`} className={here("new")}>New</Link>}
               <Link to={`${base}/browse`} className={here("browse")}>Browse</Link>
               <Link to={`${base}/search`} className={here("search")}>Search</Link>
-              <Link to={`${base}/trash`} className={here("trash")}>Trash</Link>
               {shown.role === "admin" && <Link to={`${base}/admin`} className={here("admin")}>Admin</Link>}
             </>
           )}

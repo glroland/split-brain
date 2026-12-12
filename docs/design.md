@@ -256,6 +256,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 | `GET /domains/{d}/tags` | Tags with document counts, filtered by prefix | Read |
 | `PATCH …/documents/{id}/tags` | Add or remove tags | Read/write |
 | `GET /domains/{d}/trash` | Deleted documents | Read |
+| `GET /domains/{d}/trash/count` | `{count}`, the number of deleted documents, from the change log alone | Read |
 | `GET /domains/{d}/changes` | Change list by date and author | Domain admin |
 | `GET /domains/{d}/audit`, `GET /audit` | Role and domain changes | Domain admin, system admin |
 | `GET, POST /agents` | Registered agents and apps | System admin |
@@ -312,14 +313,15 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 | Edit | `edit/<id>` | Markdown: visual or raw view, `[[` link autocomplete. Text, YAML, JSON, CSV: plain text editor. Autosave after a pause |
 | History | `history/<id>` | Revisions, differences, restore |
 | Search | `search?q=&tag=…` | Words plus filters, within the current domain; the filters are in the address |
-| Trash | `trash` | Restore, or permanently remove if you are a domain admin |
+| Trash | `trash` | Restore, or permanently remove if you are a domain admin. Reached from the Trash Can row at the foot of the tree |
 | Admin | `admin/members`, `admin/changes`, `admin/audit` | Domain admin: members, change list, audit log |
 | System | `/system/domains`, `agents`, `backups`, `audit` | System admin: domains, agents, backup status, system audit |
 
-- **Header:** after the domain picker come New (read/write and above), Browse, Search, Trash and Admin. System is a wrench icon at the right, for system admins. Icon buttons in the header tilt 20 degrees on hover, as in Luminary.
+- **Header:** after the domain picker come New (read/write and above), Browse, Search and Admin. System is a wrench icon at the right, for system admins. Icon buttons in the header tilt 20 degrees on hover, as in Luminary.
 - **New (quick document):** for starting to type at once. The document name is a large field at the top, with the folder under it as plain text (`/` for the top folder, `/a/b/` otherwise) that opens the folder picker when clicked. It starts as the folder last opened in the tree, or the top folder. Below is the markdown editor in its visual view with the formatting toolbar. Nothing is created until Save (the button, Enter in the name, or Ctrl/Cmd+S); a name with no `.md` gets one, and the editor then opens on the new document. Leaving with text typed is warned about by the browser.
 
 - **Folder tree:** while a domain is open, every screen has a sidebar holding the domain's tree, and the screen sits beside it. Below 800 pixels the tree is a drawer behind a "Documents" button. Folders open one at a time, each read from `GET …/folders` when opened and again whenever a screen reports a change (add, move, rename, delete, restore), so there is no separate tree endpoint. A folder's name opens its folder page and its arrow opens or closes it. A document shows its name and opens its document page. The tree follows the arrow, Home, End, Enter and F2 keys, as an ARIA tree. Opening a document or folder opens the tree down to it.
+- **Trash Can:** the last row inside the top folder, always shown. Empty, it is in italics; with documents in it, it is bold with the count in parentheses, `Trash Can (3)`. Either way it opens the Trash screen. The count comes from `GET …/trash/count` (one SQL count over the change log; it reads no git data and does not take the write lock), asked again whenever the tree is refreshed. It has no menu.
 - **Right-click menu:** a right click on a tree row (or the Menu key or Shift+F10 on the focused row, or the ⋯ button on the row, for touch) opens a menu; arrows, Home, End and Escape work in it. A *document* offers View, Edit (text types), History, Rename, Move…, Copy path, Move to trash… and Properties. A *folder* offers Open, New document…, New folder…, Add files…, Expand or Collapse, Copy path, Move to trash… and Properties. The top folder has no Copy path or trash. Readers get only the items that change nothing.
   - *Dialogs:* New document and New folder show a **folder picker**, a tree of the domain's folders to click through, with a "New folder…" button that makes a folder inside the chosen one (a folder made there lasts while empty, see Folders on their own). Move… uses the same picker plus a file name. Move to trash… on a document asks first and reads the document's current version before deleting, so a stale tree does not refuse it. On a folder it asks, counts the documents under it, then trashes them one by one (each restorable from Trash, one failure does not stop the rest) and finally deletes the folders made on their own; if any document failed, the folders stay. Properties shows a document's name, path, type, status, tags, size, creator, last editor and ID, or a folder's path and the number of documents and folders directly inside.
   - The Browse page has New document and New folder buttons that open the same dialogs; a link to a missing document opens New document with its path filled in.

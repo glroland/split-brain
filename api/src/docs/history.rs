@@ -114,6 +114,21 @@ impl Docs {
         self.run(move |docs| docs.trash_now(cursor, limit)).await
     }
 
+    /// The number of documents in the trash: the same rows as `trash`, counted.
+    pub async fn trash_count(&self) -> Result<i64, ApiError> {
+        self.state
+            .call(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM changes c
+                     WHERE c.kind = 'delete' AND c.removed = 0
+                       AND c.seq = (SELECT MAX(seq) FROM changes WHERE document = c.document)",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .await
+    }
+
     /// Brings back a version, or a deleted document. The flag says whether
     /// the document had been deleted.
     pub async fn restore(

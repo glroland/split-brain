@@ -346,6 +346,11 @@ async fn a_deleted_document_is_in_the_trash_and_comes_back_with_its_id() {
     let (status, trash) = s.api.get(&format!("{}/trash", s.base()), &s.reader).await;
     assert_eq!(status, OK, "{trash}");
     assert_eq!(items(&trash).len(), 1);
+    let (status, count) = s
+        .api
+        .get(&format!("{}/trash/count", s.base()), &s.reader)
+        .await;
+    assert_eq!((status, &count["count"]), (OK, &json!(1)), "{count}");
     let entry = &items(&trash)[0];
     assert_eq!(entry["id"], id);
     assert_eq!(entry["title"], "Plan");
@@ -390,6 +395,11 @@ async fn a_deleted_document_is_in_the_trash_and_comes_back_with_its_id() {
     assert_eq!((status, &read["title"]), (OK, &json!("Plan")));
     let (_, trash) = s.api.get(&format!("{}/trash", s.base()), &s.reader).await;
     assert!(items(&trash).is_empty());
+    let (_, count) = s
+        .api
+        .get(&format!("{}/trash/count", s.base()), &s.reader)
+        .await;
+    assert_eq!(count["count"], 0);
     let (_, found) = s
         .api
         .get(&format!("{}/search?q=plan", s.base()), &s.reader)

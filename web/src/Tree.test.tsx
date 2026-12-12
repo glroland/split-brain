@@ -46,6 +46,26 @@ describe("Tree", () => {
     expect(tree().queryByText("plan")).toBeNull();
   });
 
+  it("ends the top folder with a Trash Can: italic when empty, bold with a count when not", async () => {
+    stubApi([work], (call) => (call.path.endsWith("/trash/count") ? { count: 0 } : undefined), folders);
+    render(<App auth={auth} />);
+    await ready();
+    const empty = tree().getByText("Trash Can", { exact: false });
+    expect(empty.closest("a")).not.toBeNull();
+    expect(empty.closest(".row")!.className).toContain("empty");
+    const items = Array.from(globalThis.document.querySelectorAll('[role="tree"] > li > [role="group"] > [role="treeitem"]'));
+    expect(items.at(-1)!.hasAttribute("data-trash")).toBe(true);
+    cleanup();
+
+    stubApi([work], (call) => (call.path.endsWith("/trash/count") ? { count: 3 } : undefined), folders);
+    render(<App auth={auth} />);
+    await ready();
+    const link = await tree().findByText("Trash Can (3)", { exact: false });
+    expect(link.closest("a")).not.toBeNull();
+    fireEvent.click(link);
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/trash`));
+  });
+
   it("works from the keyboard", async () => {
     stubApi([work], folders);
     render(<App auth={auth} />);

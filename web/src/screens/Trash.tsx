@@ -70,6 +70,7 @@ function Entry({ entry, onRemoved }: { entry: TrashEntry; onRemoved: () => void 
     setError(undefined);
     try {
       await api.request("DELETE", `${docUrl}/permanent`);
+      changed();
       onRemoved();
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));

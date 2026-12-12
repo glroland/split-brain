@@ -54,6 +54,23 @@ describe("Trash", () => {
     expect(screen.getByText("Gone 2")).toBeTruthy();
   });
 
+  it("updates the Trash Can in the sidebar when something is removed for good", async () => {
+    let count = 2;
+    stubApi([{ ...work, role: "admin" }], (call) => {
+      if (call.path.endsWith("/trash/count")) return { count };
+      if (call.path.endsWith("/trash")) return { items: [entry(1), entry(2)] };
+      if (call.method === "DELETE") {
+        count = 1;
+        return new Response(null, { status: 204 });
+      }
+    });
+    render(<App auth={auth} />);
+    await screen.findByText("Trash Can (2)", { exact: false });
+    fireEvent.click(screen.getAllByText("Remove permanently")[0]!);
+    fireEvent.click(screen.getByText("Remove for good"));
+    await screen.findByText("Trash Can (1)", { exact: false });
+  });
+
   it("gives a read/write member restore but not removal, and a reader neither", async () => {
     stubApi([work], (call) => (call.path.endsWith("/trash") ? { items: [entry(1)] } : undefined));
     render(<App auth={auth} />);

@@ -1023,6 +1023,15 @@ button.tag {
   }
 }
 
+.tree .row.trash.empty .name {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.tree .row.trash.full .name {
+  font-weight: 700;
+}
+
 .tree .note {
   padding: 0.25rem 0 0.25rem 2rem;
   color: var(--text-muted);

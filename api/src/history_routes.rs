@@ -32,6 +32,7 @@ pub fn router() -> Router<Shared> {
             delete(remove_permanently),
         )
         .route("/api/v1/domains/{d}/trash", get(trash))
+        .route("/api/v1/domains/{d}/trash/count", get(trash_count))
         .route("/api/v1/domains/{d}/changes", get(changes))
 }
 
@@ -158,6 +159,19 @@ async fn trash(
         .then(|| items.last().map(|last| last.seq.to_string()))
         .flatten();
     Ok(Json(Page { items, next }))
+}
+
+/// How many documents are in the trash. It reads only the change log, never
+/// the repository, and does not wait for the write lock.
+async fn trash_count(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    Ok(Json(
+        serde_json::json!({ "count": docs.trash_count().await? }),
+    ))
 }
 
 #[derive(Deserialize)]

@@ -49,6 +49,7 @@ export function Tree() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set([""]));
   const [nodes, setNodes] = useState<Record<string, Folder>>({});
   const [failed, setFailed] = useState<Record<string, Error>>({});
+  const [trashed, setTrashed] = useState<number | null>(null);
   const [focus, setFocus] = useState("f:");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
@@ -87,6 +88,18 @@ export function Tree() {
     seen.current = stamp;
     for (const path of expanded) void load(path);
   }, [stamp, expanded, load]);
+
+  // The trash row shows how many documents are in it; a count is one cheap query.
+  useEffect(() => {
+    let current = true;
+    api
+      .get<{ count: number }>(`/domains/${domain.id}/trash/count`)
+      .then((answer) => current && setTrashed(answer.count))
+      .catch(() => current && setTrashed(null));
+    return () => {
+      current = false;
+    };
+  }, [api, domain.id, stamp]);
 
   const open = useCallback((folder: string) => {
     setExpanded((now) => {
@@ -387,6 +400,31 @@ export function Tree() {
     );
   };
 
+  /** The trash, always last in the top folder: italic when empty, bold with a count when not; always clickable. */
+  const trashItem = (): ReactNode => {
+    const key = "t:";
+    const full = trashed !== null && trashed > 0;
+    const on = Boolean(match("/d/:domain/trash", here));
+    return (
+      <li key={key} role="treeitem" aria-selected={on} data-key={key} data-trash="" tabIndex={focus === key ? 0 : -1}>
+        <div className={`row trash${on ? " current" : ""}${full ? " full" : " empty"}`}>
+          <span className="twist" aria-hidden="true" />
+          <a
+            className="name"
+            href={`${base}/trash`}
+            tabIndex={-1}
+            onClick={(event) => {
+              event.preventDefault();
+              navigate(`${base}/trash`);
+            }}
+          >
+            🗑 Trash Can{full ? ` (${trashed})` : ""}
+          </a>
+        </div>
+      </li>
+    );
+  };
+
   const contents = (path: string): ReactNode => {
     const node = nodes[path];
     const problem = failed[path];
@@ -404,11 +442,12 @@ export function Tree() {
         )}
         {node?.folders.map((name) => folderItem(join(path, name), name))}
         {node?.documents.map(docItem)}
-        {node && node.folders.length + node.documents.length === 0 && (
+        {node && node.folders.length + node.documents.length === 0 && path !== "" && (
           <li role="none" className="note">
             Empty
           </li>
         )}
+        {path === "" && trashItem()}
       </ul>
     );
   };

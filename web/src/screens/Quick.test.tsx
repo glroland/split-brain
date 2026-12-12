@@ -107,7 +107,7 @@ describe("the header", () => {
     stubApi(systemAdmin([home]), emptyFolder);
     render(<App auth={auth} />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["New", "Browse", "Search", "Trash", "Admin"]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["New", "Browse", "Search", "Admin"]);
     const system = screen.getByRole("link", { name: "System" });
     expect(system.textContent).toBe("");
     expect(system.querySelector("svg")).not.toBeNull();
