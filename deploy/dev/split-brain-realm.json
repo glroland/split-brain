@@ -76,6 +76,7 @@
   ],
   "users": [
     {
+      "id": "a9188ee4-52d3-4751-a92c-55cdfd98d083",
       "username": "dev-admin",
       "enabled": true,
       "email": "dev-admin@example.com",
@@ -86,6 +87,7 @@
       "clientRoles": { "split-brain-api": ["split-brain-system-admin"] }
     },
     {
+      "id": "c7ae3bfa-ceec-4b05-8621-bac07c2d8700",
       "username": "dev-user",
       "enabled": true,
       "email": "dev-user@example.com",

@@ -190,12 +190,15 @@ async fn real_tokens_identify_people_and_system_admins() {
     assert_eq!(me["system_admin"], true);
     assert_eq!(me["email"], "dev-admin@example.com");
     assert_eq!(me["client"], "split-brain-web");
-    assert!(me["actor"].as_str().unwrap().starts_with("user:"));
+    // The dev users keep their IDs across fresh Keycloak starts, so roles stored in the
+    // persistent dev data folder still match them.
+    assert_eq!(me["actor"], "user:a9188ee4-52d3-4751-a92c-55cdfd98d083");
 
     let (status, me) = api.get("/me", &realm.user().await).await;
     assert_eq!(status, StatusCode::OK, "{me}");
     assert_eq!(me["system_admin"], false);
     assert_eq!(me["email"], "dev-user@example.com");
+    assert_eq!(me["actor"], "user:c7ae3bfa-ceec-4b05-8621-bac07c2d8700");
 }
 
 #[tokio::test]

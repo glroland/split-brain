@@ -1,9 +1,9 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { actorLabel } from "../format";
 import { ApiError, loadPage } from "../api";
 import { useDomain, useSession } from "../context";
 import { lineDiff } from "../diff";
 import { Editor, type EditorHandle, type LinkTarget } from "../Editor";
-import { actorLabel } from "../format";
 import { useLoad } from "../hooks";
 import { Link, Problem } from "../Link";
 import { MarkdownView } from "../MarkdownView";
@@ -40,7 +40,7 @@ export function Edit({ id }: { id: string }) {
 }
 
 function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string }) {
-  const { api, me } = useSession();
+  const { api } = useSession();
   const domain = useDomain();
   const [draft, setDraft] = useState<Draft>({ title: initial.title, body: initial.body });
   const [status, setStatus] = useState<Status>({ kind: "saved" });
@@ -68,6 +68,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   async function openConflict(mine: Draft, theirs?: DocumentFull) {
     stopped.current = true;
     clearTimeout(timer.current);
+    setNotice(undefined);
     // The 409 carries whole files; the document itself gives the parsed fields.
     const current = theirs ?? (await api.get<DocumentFull>(docUrl));
     setStatus({ kind: "conflict", mine, theirs: current });
@@ -99,7 +100,8 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
         draftRef.current = lastSaved.current;
         setDraft(lastSaved.current);
         editor.current?.setValue(data.body);
-        setNotice(`Merged with newer changes by ${actorLabel(data.updated_by, me)}. Check the result.`);
+        // updated_by on a merged save is the saver, not the author of the newer changes.
+        setNotice("Merged with newer changes made elsewhere. Check the result.");
         setStatus({ kind: "saved" });
       } else {
         // Typing continued, and the merge changed the text under it.
@@ -244,14 +246,16 @@ function Conflict({
   status: Extract<Status, { kind: "conflict" }>;
   onChoose: (use: "mine" | "theirs") => void;
 }) {
+  const { me } = useSession();
   const { mine, theirs } = status;
+  const author = actorLabel(theirs.updated_by, me);
   const lines = lineDiff(theirs.body, mine.body);
   return (
     <section aria-label="Conflict" className="conflict">
       <h2>Someone changed this document while you were editing</h2>
       <p>
-        Your text is kept here until you choose. Nothing has been overwritten. The newer version is by{" "}
-        {theirs.updated_by}.
+        Your text is kept here until you choose. Nothing has been overwritten.
+        {author !== "you" && <> The newer version is by {author}.</>}
       </p>
       <div className="two">
         <div>

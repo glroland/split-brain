@@ -68,12 +68,14 @@ describe("Edit", () => {
   it("puts merged text into the editor when nothing was typed since", async () => {
     stubApi([work], (call) => {
       if (call.method === "GET" && call.path === docPath) return original;
-      if (call.method === "PUT") return { ...original, body: "mine\ntheirs", version: "v3", updated_by: "agent:bot", merged: true };
+      if (call.method === "PUT") return { ...original, body: "mine\ntheirs", version: "v3", updated_by: "user:1", merged: true };
     });
     render(<App auth={auth} />);
     await screen.findByLabelText("Document text");
     type("mine");
-    expect(await screen.findByText(/Merged with newer changes by agent:bot/)).toBeTruthy();
+    // The saver is "you" on a merged save, so the notice must not name an author.
+    const notice = await screen.findByText(/Merged with newer changes/);
+    expect(notice.textContent).not.toMatch(/by you|by user/);
     expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toBe("mine\ntheirs");
   });
 
@@ -88,7 +90,7 @@ describe("Edit", () => {
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       if (init?.method === "PUT") {
         await held;
-        return Response.json({ ...original, body: "mine\ntheirs", version: "v3", updated_by: "agent:bot", merged: true });
+        return Response.json({ ...original, body: "mine\ntheirs", version: "v3", updated_by: "user:1", merged: true });
       }
       return real(url, init);
     });
@@ -101,6 +103,29 @@ describe("Edit", () => {
     const conflict = await screen.findByRole("region", { name: "Conflict" });
     expect(conflict.textContent).toContain("mine and more");
     expect(conflict.textContent).toContain("mine\ntheirs");
+  });
+
+  it("drops the merge notice when a conflict opens, and shortens the author's ID", async () => {
+    let puts = 0;
+    stubApi([work], (call) => {
+      if (call.method === "GET" && call.path === docPath) {
+        return puts < 2 ? original : { ...original, body: "their text", version: "v9", updated_by: "user:0123456789abcdef" };
+      }
+      if (call.method === "PUT") {
+        puts++;
+        if (puts === 1) return { ...original, body: "mine\ntheirs", version: "v3", updated_by: "user:1", merged: true };
+        return new Response(JSON.stringify({ title: "Edit Conflict", status: 409 }), { status: 409 });
+      }
+    });
+    render(<App auth={auth} />);
+    await screen.findByLabelText("Document text");
+    type("mine");
+    await screen.findByText(/Merged with newer changes/);
+    type("mine and more");
+    const conflict = await screen.findByRole("region", { name: "Conflict" });
+    expect(screen.queryByText(/Merged with newer changes/)).toBeNull();
+    expect(conflict.textContent).toContain("user 01234567…");
+    expect(conflict.textContent).not.toContain("0123456789abcdef");
   });
 
   it("keeps your text on an edit conflict, then saves it on top when you choose", async () => {
