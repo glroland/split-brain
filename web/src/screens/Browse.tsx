@@ -1,9 +1,10 @@
 import { type FormEvent, useState } from "react";
-import { useDomain, useSession } from "../context";
-import { actorLabel, slug, when } from "../format";
+import { useDomain, useSession, useTree } from "../context";
+import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Link, Problem } from "../Link";
 import { encodePath } from "../links";
+import { isMarkdownName, stem } from "../names";
 import { navigate, useLocation } from "../router";
 import { canWrite, type DocumentFull, type Folder } from "../types";
 
@@ -61,13 +62,12 @@ function NewDocument({ folder }: { folder: string }) {
   const { api } = useSession();
   const domain = useDomain();
   const wanted = useLocation().search.get("new");
-  const [title, setTitle] = useState("");
-  const [file, setFile] = useState<string | null>(wanted);
+  const { changed } = useTree();
+  const [path, setPath] = useState(wanted ?? (folder ? `${folder}/` : ""));
   const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
 
-  const suggested = slug(title) ? `${folder ? `${folder}/` : ""}${slug(title)}.md` : "";
-  const path = file ?? suggested;
+  const valid = isMarkdownName(path.split("/").pop() ?? "");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -75,8 +75,9 @@ function NewDocument({ folder }: { folder: string }) {
     setError(undefined);
     try {
       const { data } = await api.request<DocumentFull>("POST", `/domains/${domain.id}/documents`, {
-        body: { path, title },
+        body: { path, title: stem(path) },
       });
+      changed();
       navigate(`/d/${domain.id}/edit/${data.id}`);
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));
@@ -88,15 +89,12 @@ function NewDocument({ folder }: { folder: string }) {
     <form onSubmit={submit} className="new-document">
       <h2>New document</h2>
       <label>
-        Title
-        <input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={200} />
+        File name
+        <input value={path} onChange={(event) => setPath(event.target.value)} required />
       </label>
-      <label>
-        Path
-        <input value={path} onChange={(event) => setFile(event.target.value)} required />
-      </label>
+      <p className="meta">A markdown file ending in .md. The document is named after the file; rename it from the tree.</p>
       {error && <Problem error={error} />}
-      <button type="submit" disabled={busy || !title.trim() || !path}>
+      <button type="submit" disabled={busy || !valid}>
         Create
       </button>
     </form>

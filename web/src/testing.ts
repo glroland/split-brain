@@ -43,6 +43,8 @@ export function stubApi(who: unknown[] | Who, ...handlers: Handler[]) {
       if (answer instanceof Response) return answer;
       if (answer) return Response.json(answer);
     }
+    // The folder tree beside every screen reads the domain's folders.
+    if (call.path.endsWith("/folders")) return Response.json({ path: call.query.get("path") ?? "", folders: [], documents: [] });
     return Response.json({ title: "Not Found", status: 404 }, { status: 404 });
   });
   vi.stubGlobal("fetch", fetch);

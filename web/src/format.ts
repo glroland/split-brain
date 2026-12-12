@@ -11,9 +11,3 @@ export function when(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
-
-/** A file name for a title: lower case words joined by hyphens. */
-export function slug(title: string): string {
-  const words = title.toLowerCase().match(/[\p{L}\p{N}]+/gu);
-  return words ? words.join("-").slice(0, 80) : "";
-}

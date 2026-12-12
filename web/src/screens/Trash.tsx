@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { loadPage } from "../api";
-import { useDomain, useSession } from "../context";
+import { useDomain, useSession, useTree } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Link, Problem } from "../Link";
@@ -51,6 +51,7 @@ function Entry({ entry, onRemoved }: { entry: TrashEntry; onRemoved: () => void 
   const { api, me } = useSession();
   const domain = useDomain();
   const docUrl = `/domains/${domain.id}/documents/${entry.id}`;
+  const { changed } = useTree();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<Error>();
 
@@ -58,6 +59,7 @@ function Entry({ entry, onRemoved }: { entry: TrashEntry; onRemoved: () => void 
     setError(undefined);
     try {
       await api.request("POST", `${docUrl}/restore`, { body: {} });
+      changed();
       navigate(`/d/${domain.id}/doc/${entry.id}`);
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));

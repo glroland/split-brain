@@ -13,19 +13,12 @@ import { canWrite, type DocumentFull, type Saved, type Summary } from "../types"
 /** How long after the last keystroke the text is saved. */
 export const autosave = { ms: 1500 };
 
-interface Draft {
-  title: string;
-  body: string;
-}
-
 type Status =
   | { kind: "saved" }
   | { kind: "dirty" }
   | { kind: "saving" }
   | { kind: "error"; error: Error }
-  | { kind: "conflict"; mine: Draft; theirs: DocumentFull };
-
-const same = (a: Draft, b: Draft) => a.title === b.title && a.body === b.body;
+  | { kind: "conflict"; mine: string; theirs: DocumentFull };
 
 export function Edit({ id }: { id: string }) {
   const { api } = useSession();
@@ -42,7 +35,7 @@ export function Edit({ id }: { id: string }) {
 function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string }) {
   const { api } = useSession();
   const domain = useDomain();
-  const [draft, setDraft] = useState<Draft>({ title: initial.title, body: initial.body });
+  const [draft, setDraft] = useState(initial.body);
   const [status, setStatus] = useState<Status>({ kind: "saved" });
   const [notice, setNotice] = useState<string>();
   const [pane, setPane] = useState<"write" | "preview">("write");
@@ -50,13 +43,13 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
 
   const draftRef = useRef(draft);
   const version = useRef(initial.version);
-  const lastSaved = useRef<Draft>({ title: initial.title, body: initial.body });
+  const lastSaved = useRef(initial.body);
   const inFlight = useRef(false);
   const stopped = useRef(false); // a conflict is open: nothing is saved until it is settled
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editor = useRef<EditorHandle>(null);
 
-  const change = useCallback((next: Draft) => {
+  const change = useCallback((next: string) => {
     draftRef.current = next;
     setDraft(next);
     if (stopped.current) return;
@@ -65,7 +58,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
     timer.current = setTimeout(() => void save(), autosave.ms);
   }, []);
 
-  async function openConflict(mine: Draft, theirs?: DocumentFull) {
+  async function openConflict(mine: string, theirs?: DocumentFull) {
     stopped.current = true;
     clearTimeout(timer.current);
     setNotice(undefined);
@@ -77,8 +70,8 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   async function save(): Promise<void> {
     clearTimeout(timer.current);
     if (inFlight.current || stopped.current) return;
-    const snapshot = { ...draftRef.current };
-    if (same(snapshot, lastSaved.current)) {
+    const snapshot = draftRef.current;
+    if (snapshot === lastSaved.current) {
       setStatus({ kind: "saved" });
       return;
     }
@@ -87,11 +80,11 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
     try {
       const { data } = await api.request<Saved>("PUT", docUrl, {
         version: version.current,
-        body: { title: snapshot.title, body: snapshot.body },
+        body: { body: snapshot },
       });
       version.current = data.version;
-      lastSaved.current = { title: data.title, body: data.body };
-      const untouched = same(draftRef.current, snapshot);
+      lastSaved.current = data.body;
+      const untouched = draftRef.current === snapshot;
       if (!data.merged) {
         if (untouched) setStatus({ kind: "saved" });
         else change(draftRef.current);
@@ -128,7 +121,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   // Leaving the screen saves what is waiting, and the browser warns first.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (!same(draftRef.current, lastSaved.current)) event.preventDefault();
+      if (draftRef.current !== lastSaved.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => {
@@ -166,9 +159,9 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
 
   function resolve(use: "mine" | "theirs") {
     if (status.kind !== "conflict") return;
-    const chosen = use === "mine" ? status.mine : { title: status.theirs.title, body: status.theirs.body };
+    const chosen = use === "mine" ? status.mine : status.theirs.body;
     version.current = status.theirs.version;
-    lastSaved.current = { title: status.theirs.title, body: status.theirs.body };
+    lastSaved.current = status.theirs.body;
     stopped.current = false;
     draftRef.current = chosen;
     setDraft(chosen);
@@ -181,7 +174,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
     }
   }
 
-  const preview = useDeferredValue(draft.body);
+  const preview = useDeferredValue(draft);
   const label: Record<Status["kind"], string> = {
     saved: "Saved",
     dirty: "Unsaved changes",
@@ -195,15 +188,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
       <p className="crumbs">
         <Link to={`/d/${domain.id}/doc/${initial.id}`}>← Back to the document</Link> · {initial.path}
       </p>
-      <label>
-        Title
-        <input
-          value={draft.title}
-          onChange={(event) => change({ ...draftRef.current, title: event.target.value })}
-          disabled={status.kind === "conflict"}
-          maxLength={200}
-        />
-      </label>
+      <h1>{initial.title}</h1>
       <p className="toolbar">
         <span role="status">{label[status.kind]}</span>{" "}
         <button type="button" onClick={() => void save()} disabled={status.kind === "conflict"}>Save</button>{" "}
@@ -223,9 +208,9 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
             <Editor
               key={editorKey}
               ref={editor}
-              initialValue={draft.body}
+              initialValue={draft}
               from={initial.path}
-              onChange={(body) => change({ ...draftRef.current, body })}
+              onChange={change}
               onSave={() => void save()}
               findLinks={findLinks}
             />
@@ -249,7 +234,7 @@ function Conflict({
   const { me } = useSession();
   const { mine, theirs } = status;
   const author = actorLabel(theirs.updated_by, me);
-  const lines = lineDiff(theirs.body, mine.body);
+  const lines = lineDiff(theirs.body, mine);
   return (
     <section aria-label="Conflict" className="conflict">
       <h2>Someone changed this document while you were editing</h2>
@@ -260,12 +245,10 @@ function Conflict({
       <div className="two">
         <div>
           <h3>Your version</h3>
-          {mine.title !== theirs.title && <p><strong>Title:</strong> {mine.title}</p>}
-          <pre aria-label="Your version">{mine.body}</pre>
+          <pre aria-label="Your version">{mine}</pre>
         </div>
         <div>
           <h3>Newer version</h3>
-          {mine.title !== theirs.title && <p><strong>Title:</strong> {theirs.title}</p>}
           <pre aria-label="Newer version">{theirs.body}</pre>
         </div>
       </div>

@@ -278,7 +278,7 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 
 | Screen | Address (`/d/<domain>/…`) | Does |
 | --- | --- | --- |
-| Browse | `browse/<folder>`, `doc/<id>` | Folder tree, document view, backlinks, tags, create, move, delete |
+| Browse | `browse/<folder>`, `doc/<id>` | Folder page, document view, backlinks, tags, create, move, delete |
 | Edit | `edit/<id>` | Markdown with live preview, `[[` link autocomplete, autosave after a pause |
 | History | `history/<id>` | Revisions, differences, restore |
 | Search | `search?q=&tag=…` | Words plus filters, within the current domain; the filters are in the address |
@@ -286,6 +286,9 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 | Admin | `admin/members`, `admin/changes`, `admin/audit` | Domain admin: members, change list, audit log |
 | System | `/system/domains`, `agents`, `backups`, `audit` | System admin: domains, agents, backup status, system audit |
 
+- **Folder tree:** while a domain is open, every screen has a sidebar holding the domain's tree, and the screen sits beside it. Below 800 pixels the tree is a drawer behind a "Documents" button. Folders open one at a time, each read from `GET …/folders` when opened and again whenever a screen reports a change (add, move, rename, delete, restore), so there is no separate tree endpoint. A folder's name opens its folder page and its arrow opens or closes it. A document shows its name and opens its document page. The tree follows the arrow, Home, End, Enter and F2 keys, as an ARIA tree. Opening a document or folder opens the tree down to it.
+- **Adding files:** a markdown file dropped on a folder (or the tree's background, for the top folder) becomes a document there, as does one chosen with the "Add markdown files" button, which uses the folder page being shown (or the top folder). Only `.md` files are accepted, as UTF-8 text; anything else is refused by name in a notice under the button. The file's text is the body, and an existing document is never replaced (the API answers 409). One failure does not stop the others. Files dropped anywhere else on the page are ignored, so the browser does not open them and leave the app. Readers see neither the button nor drop targets.
+- **Names:** a document's name (its title) is the file name without `.md` when it is added, and the New document form takes only a file name. The name differs from the file name only after a rename: the tree's pencil button or F2 changes the name alone, leaving the file where and as it is. Moving a document gives it the new file name's name if it still matched its file, and leaves a renamed one alone. The editor has no title field and sends only the body, so a save never undoes a rename. This is a rule of the web app; the API still accepts any title, so an agent or another client can set one different from the file name.
 - **Domain always visible:** each domain has its own colour and name in a band across the top, with text in black or white for contrast. The band names the domain whichever screen is open. A system admin with no role anywhere lands on System.
 - **Roles in the screens:** write controls (create, edit, move, delete, tags, restore) show for read/write and above, permanent removal and Admin for domain admin only, System for system admins. The API enforces all of it; the screens only avoid offering what would be refused.
 - **Conflicts and autosave:**
@@ -402,4 +405,4 @@ Each step ends with something deployed and tested. Requirement numbers refer to 
 | 3 | Documents, metadata, commits, version tags, move without link rewriting | F12, F13, F22, F23, F26, F31, F35, F38, F43, F44, F46, F85, F88 |
 | 4 | Links and their rewriting on move, sections, search, index rebuild | F24, F25, F32, F36, F77–F79 |
 | 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
-| 6 | Web app (container pieces: `config.json` and the CSP entry, still to do) | F51, F66, F67 |
+| 6 | Web app, with folder tree, markdown upload and rename (container pieces: `config.json` and the CSP entry, still to do) | F51, F66, F67 |

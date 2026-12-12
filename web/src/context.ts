@@ -26,3 +26,19 @@ export function useDomain(): Domain {
   if (!domain) throw new Error("no domain");
   return domain;
 }
+
+/** How the folder tree and the screens keep each other current. */
+export interface TreeSync {
+  /** Goes up whenever a screen has added, moved, renamed or deleted a document. */
+  stamp: number;
+  changed(): void;
+  /** Opens the tree down to a folder. */
+  reveal(folder: string): void;
+  revealed: { folder: string; n: number } | null;
+}
+
+export const TreeContext = createContext<TreeSync>({ stamp: 0, changed() {}, reveal() {}, revealed: null });
+
+export function useTree(): TreeSync {
+  return useContext(TreeContext);
+}

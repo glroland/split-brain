@@ -54,7 +54,7 @@ describe("Search", () => {
 
   it("removes a tag from the search", async () => {
     history.replaceState(null, "", `/d/${work.id}/search?tag=a&tag=b`);
-    stubApi([work], (call) => (call.path.endsWith("/tags") ? { items: [] } : { items: [] }));
+    stubApi([work], (call) => (call.path.endsWith("/folders") ? undefined : { items: [] }));
     render(<App auth={auth} />);
     fireEvent.click(await screen.findByLabelText("Remove a from the search"));
     await waitFor(() => expect(location.search).toBe("?tag=b"));
@@ -77,7 +77,9 @@ describe("Search", () => {
 
   it("says why an archived domain cannot be searched", async () => {
     stubApi([work], (call) =>
-      call.path.endsWith("/search")
+      call.path.endsWith("/folders")
+        ? undefined
+        : call.path.endsWith("/search")
         ? new Response(JSON.stringify({ title: "Conflict", status: 409, detail: "an archived domain is left out of search" }), { status: 409 })
         : { items: [] },
     );

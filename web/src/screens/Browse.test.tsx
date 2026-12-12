@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { auth, document, stubApi, summary, work } from "../testing";
@@ -23,25 +23,25 @@ describe("Browse", () => {
         : undefined,
     );
     render(<App auth={auth} />);
-    expect(await screen.findByText("Top note")).toBeTruthy();
-    fireEvent.click(screen.getByText("📁 projects"));
-    expect(await screen.findByText("The plan")).toBeTruthy();
+    const main = () => within(screen.getByRole("main"));
+    await waitFor(() => expect(main().getByText("Top note")).toBeTruthy());
+    fireEvent.click(main().getByText("📁 projects"));
+    await waitFor(() => expect(main().getByText("The plan")).toBeTruthy());
     expect(location.pathname).toBe(`/d/${work.id}/browse/projects`);
     expect(calls.at(-1)?.query.get("path")).toBe("projects");
   });
 
-  it("creates a document with a path suggested from the title", async () => {
+  it("creates a document named after its file", async () => {
     const calls = stubApi([work], (call) => {
       if (call.path.endsWith("/folders")) return { path: "", folders: [], documents: [] };
       if (call.method === "POST") return new Response(JSON.stringify(document(id, "my-note.md", "My note", "")), { status: 201 });
     });
     render(<App auth={auth} />);
     await screen.findByText("This folder has no documents.");
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "My note!" } });
-    expect((screen.getByLabelText("Path") as HTMLInputElement).value).toBe("my-note.md");
+    fireEvent.change(screen.getByLabelText("File name"), { target: { value: "my-note.md" } });
     fireEvent.click(screen.getByText("Create"));
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${id}`));
-    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ path: "my-note.md", title: "My note!" });
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ path: "my-note.md", title: "my-note" });
   });
 
   it("hides creating for a reader", async () => {
@@ -107,8 +107,8 @@ describe("DocumentView", () => {
     history.replaceState(null, "", `/d/${work.id}/doc/${id}`);
     render(<App auth={auth} />);
     await screen.findByRole("heading", { name: "A note" });
-    fireEvent.click(screen.getByText("Move or rename"));
-    fireEvent.change(screen.getByLabelText("New path"), { target: { value: "a/renamed.md" } });
+    fireEvent.click(screen.getByText("Move"));
+    fireEvent.change(screen.getByLabelText(/New path/), { target: { value: "a/renamed.md" } });
     fireEvent.click(screen.getByText("Move"));
     expect(await screen.findByText("Moved. 2 links rewritten.")).toBeTruthy();
     const move = calls.find((call) => call.path.endsWith("/move"));

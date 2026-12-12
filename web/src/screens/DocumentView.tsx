@@ -1,11 +1,12 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { ApiError } from "../api";
-import { useDomain, useSession } from "../context";
+import { useDomain, useSession, useTree } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Link, Problem } from "../Link";
 import { encodePath } from "../links";
 import { MarkdownView } from "../MarkdownView";
+import { folderOf, stem } from "../names";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Moved, type Summary } from "../types";
 
@@ -14,10 +15,15 @@ export function DocumentView({ id }: { id: string }) {
   const domain = useDomain();
   const base = `/d/${domain.id}`;
   const docUrl = `/domains/${domain.id}/documents/${id}`;
+  const { stamp, changed, reveal } = useTree();
   const { data: doc, error, setData } = useLoad(
     async (signal) => (await api.request<DocumentFull>("GET", docUrl, { signal })).data,
-    [docUrl],
+    [docUrl, stamp],
   );
+  const where = doc?.path;
+  useEffect(() => {
+    if (where !== undefined) reveal(folderOf(where));
+  }, [where, reveal]);
   const backlinks = useLoad((signal) => api.get<Summary[]>(`${docUrl}/backlinks`, { signal }), [docUrl]);
   const [notice, setNotice] = useState<string>();
   const [problem, setProblem] = useState<Error>();
@@ -47,7 +53,7 @@ export function DocumentView({ id }: { id: string }) {
     );
   }
   if (!doc) return <p role="status">Loading…</p>;
-  const folder = doc.path.split("/").slice(0, -1).join("/");
+  const folder = folderOf(doc.path);
 
   return (
     <article>
@@ -83,7 +89,7 @@ export function DocumentView({ id }: { id: string }) {
           <p className="meta">No other document links here.</p>
         )}
       </section>
-      {canWrite(domain) && <Manage doc={doc} docUrl={docUrl} onMoved={setData} onNotice={setNotice} />}
+      {canWrite(domain) && <Manage doc={doc} docUrl={docUrl} onMoved={setData} onNotice={setNotice} onChanged={changed} />}
     </article>
   );
 }
@@ -137,11 +143,13 @@ function Manage({
   docUrl,
   onMoved,
   onNotice,
+  onChanged,
 }: {
   doc: DocumentFull;
   docUrl: string;
   onMoved: (doc: DocumentFull) => void;
   onNotice: (text: string) => void;
+  onChanged: () => void;
 }) {
   const { api } = useSession();
   const domain = useDomain();
@@ -159,16 +167,29 @@ function Manage({
           version: doc.version,
           body: { path, reason: reason || undefined },
         });
-        onMoved(data);
+        let moved = data;
+        let said = "Moved.";
+        // A name that matched its file keeps matching it; a renamed one stays as renamed.
+        if (doc.title === stem(doc.path) && stem(data.path) !== data.title) {
+          try {
+            const named = await api.request<DocumentFull>("PUT", docUrl, { version: data.version, body: { title: stem(data.path) } });
+            moved = { ...data, title: named.data.title, version: named.data.version };
+          } catch {
+            said = "Moved, but the name could not follow the new file name. Rename it from the tree.";
+          }
+        }
+        onMoved(moved);
+        onChanged();
         onNotice(
           data.links_rewritten > 0
-            ? `Moved. ${data.links_rewritten} link${data.links_rewritten === 1 ? "" : "s"} rewritten.`
-            : "Moved.",
+            ? `${said} ${data.links_rewritten} link${data.links_rewritten === 1 ? "" : "s"} rewritten.`
+            : said,
         );
         setMode(null);
       } else {
         await api.request("DELETE", docUrl, { version: doc.version, query: { reason } });
-        navigate(`/d/${domain.id}/browse/${encodePath(doc.path.split("/").slice(0, -1).join("/"))}`);
+        onChanged();
+        navigate(`/d/${domain.id}/browse/${encodePath(folderOf(doc.path))}`);
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));
@@ -179,14 +200,14 @@ function Manage({
     <section aria-label="Manage" className="manage">
       {mode === null ? (
         <p>
-          <button type="button" onClick={() => setMode("move")}>Move or rename</button>{" "}
+          <button type="button" onClick={() => setMode("move")}>Move</button>{" "}
           <button type="button" onClick={() => setMode("delete")}>Delete</button>
         </p>
       ) : (
         <form onSubmit={run}>
           {mode === "move" && (
             <label>
-              New path
+              New path (the name follows the file name unless it was renamed)
               <input value={path} onChange={(event) => setPath(event.target.value)} required />
             </label>
           )}

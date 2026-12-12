@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { readableOn } from "./colour";
-import { DomainContext, useSession } from "./context";
+import { DomainContext, TreeContext, useDomain, useSession } from "./context";
 import { Link } from "./Link";
 import { match, navigate, useLocation } from "./router";
 import { Browse } from "./screens/Browse";
@@ -11,6 +11,7 @@ import { History } from "./screens/History";
 import { Search } from "./screens/Search";
 import { System } from "./screens/System";
 import { Trash } from "./screens/Trash";
+import { Tree } from "./Tree";
 
 export function Shell() {
   const { me, signOut } = useSession();
@@ -65,22 +66,58 @@ export function Shell() {
           Sign out
         </button>
       </header>
-      <main>
-        {system ? (
+      {system ? (
+        <main>
           <SystemScreen path={path} />
-        ) : domain ? (
-          <DomainContext.Provider value={domain}>
-            <Screen path={path} />
-          </DomainContext.Provider>
-        ) : (
+        </main>
+      ) : domain ? (
+        <DomainContext.Provider value={domain}>
+          <Workspace path={path} />
+        </DomainContext.Provider>
+      ) : (
+        <main>
           <p>
             {me.domains.length === 0 && !me.system_admin
               ? "You have no access to any domain yet. Ask an administrator for a role."
               : "Opening…"}
           </p>
-        )}
-      </main>
+        </main>
+      )}
     </div>
+  );
+}
+
+/** An open domain: the folder tree beside the screen. */
+function Workspace({ path }: { path: string }) {
+  const domain = useDomain();
+  const [stamp, setStamp] = useState(0);
+  const [revealed, setRevealed] = useState<{ folder: string; n: number } | null>(null);
+  const [menu, setMenu] = useState(false);
+  const changed = useCallback(() => setStamp((n) => n + 1), []);
+  const reveal = useCallback((folder: string) => setRevealed((now) => ({ folder, n: (now?.n ?? 0) + 1 })), []);
+  const sync = useMemo(() => ({ stamp, changed, reveal, revealed }), [stamp, changed, reveal, revealed]);
+
+  const folder = match("/d/:domain/browse/*path", path)?.path;
+  useEffect(() => {
+    if (folder !== undefined) reveal(folder);
+  }, [folder, reveal]);
+  // On a narrow screen the tree is a drawer, and choosing something closes it.
+  useEffect(() => setMenu(false), [path]);
+
+  return (
+    <TreeContext.Provider value={sync}>
+      <div className="workspace" data-menu={menu}>
+        <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="side" onClick={() => setMenu(!menu)}>
+          Documents
+        </button>
+        <aside id="side" className="side">
+          <Tree key={domain.id} />
+        </aside>
+        <main>
+          <Screen path={path} />
+        </main>
+      </div>
+    </TreeContext.Provider>
   );
 }
 

@@ -48,7 +48,7 @@ describe("Edit", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
     const put = calls.find((call) => call.method === "PUT")!;
     expect(put.headers["If-Match"]).toBe('"v1"');
-    expect(put.body).toEqual({ title: "A note", body: "changed" });
+    expect(put.body).toEqual({ body: "changed" });
     // The next save is based on the version the first one returned.
     type("changed again");
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2));
@@ -153,7 +153,7 @@ describe("Edit", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
     const second = calls.filter((c) => c.method === "PUT")[1]!;
     expect(second.headers["If-Match"]).toBe('"v9"');
-    expect(second.body).toEqual({ title: "A note", body: "my text" });
+    expect(second.body).toEqual({ body: "my text" });
   });
 
   it("takes the newer version when asked", async () => {
@@ -205,7 +205,7 @@ describe("Edit", () => {
   });
 
   it("does not let a reader edit", async () => {
-    stubApi([{ ...work, role: "read" }], (call) => (call.method === "GET" ? original : undefined));
+    stubApi([{ ...work, role: "read" }], (call) => (call.method === "GET" && call.path === docPath ? original : undefined));
     render(<App auth={auth} />);
     expect(await screen.findByText(/can read this domain but not change it/)).toBeTruthy();
   });
