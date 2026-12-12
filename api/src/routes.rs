@@ -20,7 +20,7 @@ use crate::{
     store::{self, Who},
 };
 
-type Shared = Arc<AppState>;
+pub(crate) type Shared = Arc<AppState>;
 
 pub fn router(state: Shared) -> Router {
     Router::new()
@@ -39,6 +39,7 @@ pub fn router(state: Shared) -> Router {
             "/api/v1/agents/{name}",
             patch(update_agent).delete(remove_agent),
         )
+        .merge(crate::document_routes::router())
         .fallback(|| async { problem(StatusCode::NOT_FOUND, "Not Found", None) })
         .method_not_allowed_fallback(|| async {
             problem(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed", None)
@@ -85,7 +86,7 @@ impl FromRequestParts<Shared> for Caller {
 }
 
 /// A JSON body whose faults are answered as problem details.
-struct Body<T>(T);
+pub(crate) struct Body<T>(pub T);
 
 impl<T: DeserializeOwned> FromRequest<Shared> for Body<T> {
     type Rejection = ApiError;
@@ -99,7 +100,7 @@ impl<T: DeserializeOwned> FromRequest<Shared> for Body<T> {
 }
 
 /// Query parameters whose faults are answered as problem details.
-struct Params<T>(T);
+pub(crate) struct Params<T>(pub T);
 
 impl<T: DeserializeOwned> FromRequestParts<Shared> for Params<T> {
     type Rejection = ApiError;
@@ -112,7 +113,7 @@ impl<T: DeserializeOwned> FromRequestParts<Shared> for Params<T> {
     }
 }
 
-fn require(grant: Grant, action: Action) -> Result<(), ApiError> {
+pub(crate) fn require(grant: Grant, action: Action) -> Result<(), ApiError> {
     if allowed(grant, action) {
         Ok(())
     } else {

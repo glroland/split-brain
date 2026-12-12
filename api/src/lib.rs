@@ -3,8 +3,12 @@
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod docs;
+pub mod document;
+mod document_routes;
 pub mod error;
 pub mod policy;
+pub mod repo;
 pub mod routes;
 pub mod state;
 pub mod store;

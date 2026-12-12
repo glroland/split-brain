@@ -12,6 +12,7 @@ use crate::{
     auth::Verifier,
     config::Config,
     db::Db,
+    docs::Docs,
     error::ApiError,
     policy::{Grant, Role},
     store,
@@ -21,7 +22,7 @@ pub struct AppState {
     pub verifier: Verifier,
     pub system: Db,
     root: PathBuf,
-    states: Mutex<HashMap<String, Db>>,
+    states: Mutex<HashMap<String, (Db, Docs)>>,
 }
 
 impl AppState {
@@ -59,6 +60,15 @@ impl AppState {
     /// The state database of a domain, opened on first use. The ID must be a
     /// UUID, so no path can come from a caller.
     pub fn domain_db(&self, id: &str) -> Result<Db, ApiError> {
+        self.domain_stores(id).map(|(db, _)| db)
+    }
+
+    /// The documents of a domain, with the same rules about the ID.
+    pub fn domain_docs(&self, id: &str) -> Result<Docs, ApiError> {
+        self.domain_stores(id).map(|(_, docs)| docs)
+    }
+
+    fn domain_stores(&self, id: &str) -> Result<(Db, Docs), ApiError> {
         if Uuid::parse_str(id).is_err() {
             return Err(ApiError::NotFound);
         }
@@ -68,19 +78,20 @@ impl AppState {
         })
     }
 
-    fn open_domain_db(&self, id: &str) -> Result<Db, String> {
+    fn open_domain_db(&self, id: &str) -> Result<(Db, Docs), String> {
         let uuid = Uuid::parse_str(id).map_err(|err| format!("{id}: {err}"))?;
         let key = uuid.to_string();
         let mut states = self.states.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(db) = states.get(&key) {
-            return Ok(db.clone());
+        if let Some(stores) = states.get(&key) {
+            return Ok(stores.clone());
         }
         let dir = self.domain_dir(&uuid);
         std::fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
         let migrations = store::state_migrations();
         let db = Db::open(&dir.join("state.db"), &store::as_refs(&migrations))?;
-        states.insert(key, db.clone());
-        Ok(db)
+        let docs = Docs::open(&dir, db.clone())?;
+        states.insert(key, (db.clone(), docs.clone()));
+        Ok((db, docs))
     }
 
     /// Forgets a domain that could not be created.

@@ -32,19 +32,36 @@ pub fn system_migrations() -> Vec<String> {
 }
 
 pub fn state_migrations() -> Vec<String> {
-    vec![format!(
-        "CREATE TABLE members (
-             id INTEGER PRIMARY KEY,
-             subject TEXT UNIQUE,
-             email TEXT UNIQUE,
-             agent TEXT UNIQUE,
-             role TEXT NOT NULL CHECK (role IN ('read', 'read-write', 'admin')),
-             created_at TEXT NOT NULL DEFAULT ({NOW}),
-             CHECK ((email IS NULL) != (agent IS NULL)),
-             CHECK (agent IS NULL OR role != 'admin')
+    vec![
+        format!(
+            "CREATE TABLE members (
+                 id INTEGER PRIMARY KEY,
+                 subject TEXT UNIQUE,
+                 email TEXT UNIQUE,
+                 agent TEXT UNIQUE,
+                 role TEXT NOT NULL CHECK (role IN ('read', 'read-write', 'admin')),
+                 created_at TEXT NOT NULL DEFAULT ({NOW}),
+                 CHECK ((email IS NULL) != (agent IS NULL)),
+                 CHECK (agent IS NULL OR role != 'admin')
+             );
+             {AUDIT}"
+        ),
+        // Step 3: the document format version, and the log of every commit.
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         CREATE TABLE changes (
+             seq INTEGER PRIMARY KEY AUTOINCREMENT,
+             at TEXT NOT NULL,
+             actor TEXT NOT NULL,
+             via TEXT,
+             document TEXT NOT NULL,
+             kind TEXT NOT NULL,
+             title TEXT NOT NULL,
+             reason TEXT,
+             commit_id TEXT NOT NULL UNIQUE
          );
-         {AUDIT}"
-    )]
+         CREATE INDEX changes_document ON changes (document);"
+            .to_string(),
+    ]
 }
 
 /// Append-only: nothing in the API updates or deletes rows of this table.

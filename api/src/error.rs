@@ -16,6 +16,12 @@ pub enum ApiError {
     NotFound,
     Conflict(String),
     BadRequest(String),
+    /// An update that did not say which version it was based on.
+    PreconditionRequired,
+    /// The version it was based on is out of date or unknown.
+    PreconditionFailed(String),
+    /// Overlapping edits: the starting, current and submitted versions.
+    EditConflict(serde_json::Value),
     Internal,
 }
 
@@ -61,6 +67,33 @@ impl IntoResponse for ApiError {
             Self::Conflict(detail) => problem(StatusCode::CONFLICT, "Conflict", Some(detail)),
             Self::BadRequest(detail) => {
                 problem(StatusCode::BAD_REQUEST, "Bad Request", Some(detail))
+            }
+            Self::PreconditionRequired => problem(
+                StatusCode::PRECONDITION_REQUIRED,
+                "Precondition Required",
+                Some("send the version you read in If-Match".into()),
+            ),
+            Self::PreconditionFailed(detail) => problem(
+                StatusCode::PRECONDITION_FAILED,
+                "Precondition Failed",
+                Some(detail),
+            ),
+            Self::EditConflict(versions) => {
+                let mut response = problem(
+                    StatusCode::CONFLICT,
+                    "Edit Conflict",
+                    Some("the changes overlap with a newer version".into()),
+                );
+                let mut body = serde_json::json!({
+                    "title": "Edit Conflict",
+                    "status": 409,
+                    "detail": "the changes overlap with a newer version",
+                });
+                if let (Some(body), Some(versions)) = (body.as_object_mut(), versions.as_object()) {
+                    body.extend(versions.clone());
+                }
+                *response.body_mut() = axum::body::Body::from(body.to_string());
+                response
             }
             Self::Internal => problem(StatusCode::INTERNAL_SERVER_ERROR, "Internal Error", None),
         }

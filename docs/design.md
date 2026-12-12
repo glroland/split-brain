@@ -61,10 +61,11 @@ created: 2026-12-10T14:02:00Z
 created_by: user:8c1f...
 updated: 2026-12-11T09:15:00Z
 updated_by: agent:research-bot
+updated_via: agent:research-bot   # only when an app acted for a user
 ---
 ```
 
-Users can add their own fields, which are preserved untouched.
+Users can add their own fields. Their values are preserved, though the header is rewritten on each save, so comments and spacing in it are not kept. When a registered app acts for a user, `created_via` and `updated_via` name the app next to the user.
 
 Links are ordinary relative markdown links, so they work in any viewer. When a document is renamed or moved, the API rewrites the links pointing to it in the same commit. The editor offers `[[` autocomplete and inserts a normal link.
 
@@ -74,6 +75,10 @@ Links are ordinary relative markdown links, so they work in any viewer. When a d
 - **Domain IDs and names:** the ID is a UUID. Names are unique among domains that are not archived, ignoring case. The colour is a hex value, taken from a fixed palette when a domain is created and changeable later.
 - **Creating a domain (step 2)** makes its directory and `state.db`. Step 3 adds the git repository, creating it for any domain that lacks one.
 - **Archived domain:** read-only, left out of search and hidden from the domain list, until a system admin restores it. A system admin sees every domain, archived or not, through `GET /domains?scope=all`, which returns id, name, colour and archived flag and no content. Everyone else sees only their own, and an unknown domain looks the same as one they cannot access.
+- **Version tag:** the git blob ID of the document's file, sent as the `ETag` and returned in `If-Match`. It changes with every edit and not with a move, and it names a version that can be read back from history.
+- **Documents index (step 3):** `index.db` holds one row per document (ID, path, title, type, status, dates, version tag) for lookup and folder listing. It is rebuilt from the repository at startup whenever it does not match the repository's latest commit. Step 4 adds full-text search and links to it.
+- **Change log (step 3):** `state.db` records every commit (sequence number, time, actor, calling app, document ID, kind, title, reason, commit ID). On startup, commits missing from it are added.
+- **Document format version:** kept in `state.db`, currently 1. A domain with a newer format is refused at startup.
 - **Upgrades:** each database records its schema version (SQLite `user_version`) and each domain its document format version. The API migrates them at startup, after taking a backup. The migration runner exists from step 2, so the first databases never need a special upgrade.
 
 ### Other file types (phase 1b)
@@ -204,6 +209,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 | `GET /domains/{d}/folders` | Browse folders and their documents | Read |
 
 - Updates must send the version tag they read (`If-Match`). A stale markdown save is merged when possible; overlapping changes return status 409 with the starting, current and submitted versions. Other types refuse a stale tag with status 412.
+- `PUT` changes only the fields it sends, applied to the version named in `If-Match`; fields left out stay as that version had them, and `null` clears `status` or `source`. Sending `fields` replaces the user's own fields. A save that changes nothing makes no commit. `DELETE` and `POST …/move` also need the tag, and refuse a stale one with status 412, since there is nothing to merge. A missing tag is status 428, and a tag that names no version of the document is status 412. `DELETE` takes an optional `?reason=`.
 - A section is addressed by its heading path, with a number added when headings repeat.
 - `/health` needs no sign-in, because OpenShift probes cannot sign in. Without sign-in it returns only a status, so it never reveals anything about domains.
 - Errors use one standard JSON shape (problem details), and long lists are paged by cursor.
@@ -340,7 +346,7 @@ Each step ends with something deployed and tested. Requirement numbers refer to 
 | --- | --- | --- |
 | 1 | Repository, Makefiles, containers, Helm, health check over HTTPS | D1–D5, D7, D9–D11 |
 | 2 | Sign-in, domains, roles, agents, permission tests | F1–F7, F18–F21, F47 |
-| 3 | Documents, metadata, commits, version tags | F12, F13, F22–F26, F31, F35, F38, F43, F44, F46, F85, F88 |
-| 4 | Links, sections, search, index rebuild | F24, F32, F36, F77–F79 |
+| 3 | Documents, metadata, commits, version tags, move without link rewriting | F12, F13, F22, F23, F26, F31, F35, F38, F43, F44, F46, F85, F88 |
+| 4 | Links and their rewriting on move, sections, search, index rebuild | F24, F25, F32, F36, F77–F79 |
 | 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
 | 6 | Web app | F51, F66, F67 |
