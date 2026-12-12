@@ -64,7 +64,7 @@ fn version_from(headers: &HeaderMap) -> Result<git2::Oid, ApiError> {
     docs::parse_version(value)
 }
 
-fn actor(caller: &Caller) -> Actor {
+pub(crate) fn actor(caller: &Caller) -> Actor {
     Actor {
         id: caller.actor.clone(),
         via: match &caller.via {
@@ -74,7 +74,7 @@ fn actor(caller: &Caller) -> Actor {
     }
 }
 
-fn document_id(id: &str) -> Result<String, ApiError> {
+pub(crate) fn document_id(id: &str) -> Result<String, ApiError> {
     Uuid::parse_str(id)
         .map(|id| id.to_string())
         .map_err(|_| ApiError::NotFound)
@@ -89,7 +89,7 @@ fn tagged(status: StatusCode, version: &str, body: impl Serialize) -> Response {
 }
 
 /// Checks the caller may read or write in the domain, and gives its documents.
-async fn open(
+pub(crate) async fn open(
     state: &Shared,
     caller: &Caller,
     domain: &str,
@@ -97,14 +97,18 @@ async fn open(
 ) -> Result<(Domain, docs::Docs), ApiError> {
     let (domain, grant) = state.access(caller, domain).await?;
     require(grant, action)?;
-    if action == Action::WriteContent && domain.archived {
+    let changes_content = matches!(
+        action,
+        Action::WriteContent | Action::RestoreContent | Action::PermanentRemove
+    );
+    if changes_content && domain.archived {
         return Err(ApiError::Conflict("the domain is archived".into()));
     }
     let docs = state.domain_docs(&domain.id)?;
     Ok((domain, docs))
 }
 
-fn reason(reason: Option<&str>) -> Result<Option<String>, ApiError> {
+pub(crate) fn reason(reason: Option<&str>) -> Result<Option<String>, ApiError> {
     reason.map(document::clean_reason).transpose()
 }
 
@@ -433,13 +437,13 @@ fn pairs(raw: Option<String>) -> Result<Vec<(String, String)>, ApiError> {
 }
 
 #[derive(Serialize)]
-struct Page<T> {
-    items: Vec<T>,
+pub(crate) struct Page<T> {
+    pub items: Vec<T>,
     /// Pass as `cursor` to continue; absent on the last page.
-    next: Option<String>,
+    pub next: Option<String>,
 }
 
-fn page_size(value: &str) -> Result<usize, ApiError> {
+pub(crate) fn page_size(value: &str) -> Result<usize, ApiError> {
     match value.parse() {
         Ok(limit @ 1..=200) => Ok(limit),
         _ => Err(ApiError::BadRequest("limit is 1 to 200".into())),

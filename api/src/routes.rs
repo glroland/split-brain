@@ -40,6 +40,7 @@ pub fn router(state: Shared) -> Router {
             patch(update_agent).delete(remove_agent),
         )
         .merge(crate::document_routes::router())
+        .merge(crate::history_routes::router())
         .fallback(|| async { problem(StatusCode::NOT_FOUND, "Not Found", None) })
         .method_not_allowed_fallback(|| async {
             problem(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed", None)

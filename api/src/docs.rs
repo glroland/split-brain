@@ -15,6 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use serde_yaml_ng::Mapping;
 
+mod history;
+
+pub use history::{ChangeEntry, ChangeFilter, Group, Revision, RevisionPage, TrashEntry};
+
 use crate::{
     db::Db,
     document::{self, Document, FORMAT_VERSION, Header},
@@ -29,6 +33,19 @@ pub fn now() -> String {
         .format(time::macros::format_description!(
             "[year]-[month]-[day]T[hour]:[minute]:[second]Z"
         ))
+        .unwrap_or_default()
+}
+
+/// A Unix time as `2026-12-11T09:15:00Z`.
+pub fn iso(seconds: i64) -> String {
+    time::OffsetDateTime::from_unix_timestamp(seconds)
+        .ok()
+        .and_then(|at| {
+            at.format(time::macros::format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second]Z"
+            ))
+            .ok()
+        })
         .unwrap_or_default()
 }
 
@@ -236,6 +253,7 @@ impl Docs {
 
     fn recover(&self, repo: &Repository) -> Result<(), ApiError> {
         let _guard = lock(&self.write);
+        self.finish_pending_removal(repo)?;
         repo::discard_uncommitted(repo)?;
 
         // Commits that never reached the change log.
@@ -254,15 +272,7 @@ impl Docs {
                 let Some(recorded) = repo::parse_message(&message) else {
                     continue;
                 };
-                let at = time::OffsetDateTime::from_unix_timestamp(seconds)
-                    .ok()
-                    .and_then(|at| {
-                        at.format(time::macros::format_description!(
-                            "[year]-[month]-[day]T[hour]:[minute]:[second]Z"
-                        ))
-                        .ok()
-                    })
-                    .unwrap_or_default();
+                let at = iso(seconds);
                 insert_change(&tx, &at, &author, &recorded, &id.to_string())?;
             }
             tx.commit()?;

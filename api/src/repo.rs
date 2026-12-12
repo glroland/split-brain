@@ -178,6 +178,32 @@ pub fn parse_message(message: &str) -> Option<Recorded> {
     })
 }
 
+/// Whether a commit was made by merging a save with newer changes.
+pub fn is_merged(message: &str) -> bool {
+    message.lines().any(|line| line == "Merged: true")
+}
+
+/// True when something is already at the path: a file, a folder, or a file
+/// where one of its folders would have to be.
+pub fn path_in_use(repo: &Repository, path: &str) -> Result<bool, ApiError> {
+    let tree = head(repo)?.tree()?;
+    let mut prefix = String::new();
+    let parts: Vec<&str> = path.split('/').collect();
+    for (number, part) in parts.iter().enumerate() {
+        prefix.push_str(part);
+        match tree.get_path(Path::new(&prefix)) {
+            Err(_) => return Ok(false),
+            Ok(entry) => {
+                if number + 1 == parts.len() || entry.kind() != Some(ObjectType::Tree) {
+                    return Ok(true);
+                }
+            }
+        }
+        prefix.push('/');
+    }
+    Ok(false)
+}
+
 fn signature(actor: &str) -> Result<Signature<'static>, ApiError> {
     let name: String = actor.chars().filter(|c| !"<>\n".contains(*c)).collect();
     Ok(Signature::now(
@@ -393,6 +419,33 @@ mod tests {
         assert!(read(&repo, "notes/a.md").unwrap().is_none());
         assert!(!dir.join("repo/notes").exists());
         assert_eq!(history(&repo).unwrap().len(), 3);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_path_is_in_use_by_a_file_a_folder_or_a_file_in_the_way() {
+        let dir = temp("in-use");
+        let repo = open_or_init(&dir.join("repo")).unwrap();
+        commit(
+            &repo,
+            &[
+                Edit::Write {
+                    path: "notes/a.md",
+                    content: b"x",
+                },
+                Edit::Write {
+                    path: "plain",
+                    content: b"y",
+                },
+            ],
+            &change("create"),
+        )
+        .unwrap();
+        assert!(path_in_use(&repo, "notes/a.md").unwrap());
+        assert!(path_in_use(&repo, "notes").unwrap());
+        assert!(path_in_use(&repo, "plain/b.md").unwrap());
+        assert!(!path_in_use(&repo, "notes/b.md").unwrap());
+        assert!(!path_in_use(&repo, "other/deep/b.md").unwrap());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

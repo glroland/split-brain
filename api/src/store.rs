@@ -12,8 +12,9 @@ use crate::{
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 pub fn system_migrations() -> Vec<String> {
-    vec![format!(
-        "CREATE TABLE domains (
+    vec![
+        format!(
+            "CREATE TABLE domains (
              id TEXT PRIMARY KEY,
              name TEXT NOT NULL,
              name_key TEXT NOT NULL,
@@ -28,7 +29,10 @@ pub fn system_migrations() -> Vec<String> {
              created_at TEXT NOT NULL DEFAULT ({NOW})
          );
          {AUDIT}"
-    )]
+        ),
+        // Step 5: the IDs of documents that were permanently removed.
+        "CREATE TABLE removed_documents (id TEXT PRIMARY KEY);".to_string(),
+    ]
 }
 
 pub fn state_migrations() -> Vec<String> {
@@ -60,6 +64,27 @@ pub fn state_migrations() -> Vec<String> {
              commit_id TEXT NOT NULL UNIQUE
          );
          CREATE INDEX changes_document ON changes (document);"
+            .to_string(),
+        // Step 5: permanent removal keeps a document's rows with the title
+        // blanked, and a commit that was dropped has no ID any more.
+        "CREATE TABLE changes_new (
+             seq INTEGER PRIMARY KEY AUTOINCREMENT,
+             at TEXT NOT NULL,
+             actor TEXT NOT NULL,
+             via TEXT,
+             document TEXT NOT NULL,
+             kind TEXT NOT NULL,
+             title TEXT NOT NULL,
+             reason TEXT,
+             commit_id TEXT UNIQUE,
+             removed INTEGER NOT NULL DEFAULT 0
+         );
+         INSERT INTO changes_new (seq, at, actor, via, document, kind, title, reason, commit_id)
+             SELECT seq, at, actor, via, document, kind, title, reason, commit_id FROM changes;
+         DROP TABLE changes;
+         ALTER TABLE changes_new RENAME TO changes;
+         CREATE INDEX changes_document ON changes (document);
+         CREATE INDEX changes_at ON changes (at);"
             .to_string(),
     ]
 }

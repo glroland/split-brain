@@ -1,0 +1,194 @@
+//! History, restore, the trash, the change list and permanent removal, under
+//! `/api/v1/domains/{d}`.
+
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
+};
+use serde::Deserialize;
+
+use crate::{
+    auth::Caller,
+    docs::{self, ChangeEntry, ChangeFilter, RevisionPage, TrashEntry},
+    document_routes::{Page, actor, document_id, open, page_size, reason},
+    error::ApiError,
+    index,
+    policy::Action,
+    routes::{Body, Params, Shared},
+};
+
+pub fn router() -> Router<Shared> {
+    Router::new()
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/revisions",
+            get(revisions),
+        )
+        .route("/api/v1/domains/{d}/documents/{id}/restore", post(restore))
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/permanent",
+            delete(remove_permanently),
+        )
+        .route("/api/v1/domains/{d}/trash", get(trash))
+        .route("/api/v1/domains/{d}/changes", get(changes))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RevisionQuery {
+    cursor: Option<String>,
+    limit: Option<String>,
+}
+
+async fn revisions(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+    Params(query): Params<RevisionQuery>,
+) -> Result<Json<RevisionPage>, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    let limit = match query.limit {
+        None => 20,
+        Some(limit) => match limit.parse() {
+            Ok(limit @ 1..=100) => limit,
+            _ => return Err(ApiError::BadRequest("limit is 1 to 100".into())),
+        },
+    };
+    let cursor = query
+        .cursor
+        .map(|cursor| docs::parse_version(&cursor).map(|oid| oid.to_string()))
+        .transpose()
+        .map_err(|_| ApiError::BadRequest("that is not a cursor".into()))?;
+    Ok(Json(
+        docs.revisions(document_id(&id)?, cursor, limit).await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RestoreBody {
+    /// The version tag to bring back. A deleted document comes back as it
+    /// was when deleted if this is left out.
+    version: Option<String>,
+    reason: Option<String>,
+}
+
+async fn restore(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+    Body(body): Body<RestoreBody>,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::RestoreContent).await?;
+    let version = body
+        .version
+        .as_deref()
+        .map(docs::parse_version)
+        .transpose()?;
+    let id = document_id(&id)?;
+    let (restored, was_deleted) = docs
+        .restore(actor(&caller), id, version, reason(body.reason.as_deref())?)
+        .await?;
+    let status = if was_deleted {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    let mut response = (status, Json(&restored)).into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("\"{}\"", restored.version)) {
+        response.headers_mut().insert(header::ETAG, value);
+    }
+    if was_deleted
+        && let Ok(value) = HeaderValue::from_str(&format!(
+            "/api/v1/domains/{domain}/documents/{}",
+            restored.id
+        ))
+    {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn remove_permanently(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::PermanentRemove).await?;
+    docs.remove_permanently(&state.system, caller.actor.clone(), document_id(&id)?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageQuery {
+    cursor: Option<String>,
+    limit: Option<String>,
+}
+
+fn cursor_number(cursor: Option<String>) -> Result<Option<i64>, ApiError> {
+    cursor
+        .map(|cursor| {
+            cursor
+                .parse()
+                .map_err(|_| ApiError::BadRequest("that is not a cursor".into()))
+        })
+        .transpose()
+}
+
+async fn trash(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Params(query): Params<PageQuery>,
+) -> Result<Json<Page<TrashEntry>>, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    let limit = query.limit.as_deref().map_or(Ok(50), page_size)?;
+    let items = docs.trash(cursor_number(query.cursor)?, limit).await?;
+    let next = (items.len() == limit)
+        .then(|| items.last().map(|last| last.seq.to_string()))
+        .flatten();
+    Ok(Json(Page { items, next }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangesQuery {
+    /// Inclusive: a day, or a UTC time.
+    after: Option<String>,
+    /// Exclusive.
+    before: Option<String>,
+    /// An actor, such as `user:<sub>` or `agent:<name>`.
+    author: Option<String>,
+    cursor: Option<String>,
+    limit: Option<String>,
+}
+
+async fn changes(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Params(query): Params<ChangesQuery>,
+) -> Result<Json<Page<ChangeEntry>>, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ViewDomainAudit).await?;
+    let limit = query.limit.as_deref().map_or(Ok(50), page_size)?;
+    let filter = ChangeFilter {
+        after: query.after.as_deref().map(index::clean_date).transpose()?,
+        before: query.before.as_deref().map(index::clean_date).transpose()?,
+        author: query
+            .author
+            .as_deref()
+            .map(|author| index::clean_filter("author", author))
+            .transpose()?,
+        cursor: cursor_number(query.cursor)?,
+        limit,
+    };
+    let items = docs.changes(filter).await?;
+    let next = (items.len() == limit)
+        .then(|| items.last().map(|last| last.seq.to_string()))
+        .flatten();
+    Ok(Json(Page { items, next }))
+}

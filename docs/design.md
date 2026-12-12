@@ -77,7 +77,7 @@ Links are ordinary relative markdown links, so they work in any viewer. When a d
 - **Archived domain:** read-only, left out of search and hidden from the domain list, until a system admin restores it. A system admin sees every domain, archived or not, through `GET /domains?scope=all`, which returns id, name, colour and archived flag and no content. Everyone else sees only their own, and an unknown domain looks the same as one they cannot access.
 - **Version tag:** the git blob ID of the document's file, sent as the `ETag` and returned in `If-Match`. It changes with every edit, and with a move only when links in the moved document had to be rewritten. It names a version that can be read back from history.
 - **Documents index (step 3):** `index.db` holds one row per document (ID, path, title, type, status, dates, version tag) for lookup and folder listing. It is rebuilt from the repository at startup whenever it does not match the repository's latest commit. Step 4 adds tags, links and a full-text table (SQLite FTS5, with stemming) to it; the index forgets its latest commit when it is upgraded, so it is refilled from the repository at the next start.
-- **Change log (step 3):** `state.db` records every commit (sequence number, time, actor, calling app, document ID, kind, title, reason, commit ID). On startup, commits missing from it are added.
+- **Change log (step 3):** `state.db` records every commit (sequence number, time, actor, calling app, document ID, kind, title, reason, commit ID). On startup, commits missing from it are added. Step 5 lets the commit ID be empty (the commit was dropped by a permanent removal) and adds a `removed` flag. Kinds are `create`, `update`, `tags`, `move`, `delete` and `restore`.
 - **Document format version:** kept in `state.db`, currently 1. A domain with a newer format is refused at startup.
 - **Upgrades:** each database records its schema version (SQLite `user_version`) and each domain its document format version. The API migrates them at startup, after taking a backup. The migration runner exists from step 2, so the first databases never need a special upgrade.
 
@@ -144,12 +144,28 @@ Every save is one git commit, made while holding a lock for that domain.
 The commit names the actor as author, with trailers for document ID, change type, optional reason and the app used on their behalf. History is therefore readable with plain git.
 
 - **Recovery:** on startup the API discards half-written files and replays any commits missing from the change log and index.
-- **Grouping:** every save stays a commit; the history view groups saves by one author within 5 minutes.
+- **Grouping:** every save stays a commit; the history view groups them. A save joins the group of the one before it when both are plain edits (`create`, `update` or `tags`) by the same author through the same app, no more than 5 minutes apart. The gap is measured between neighbours, so a long editing session is one group. A move, deletion or restore always stands alone.
 - **Delete and restore:** deleting commits the file's removal. Restoring brings it back from history with the same ID.
 - **Search:** a full-text index per domain, filtered by tag, type, status and date.
 - **Change list:** each change gets a sequence number in `state.db`. Phase 1b's "changes since" uses it as the bookmark, so it survives history rewrites.
 
-**Permanent removal** rewrites the repository history to drop every path the document has had, then prunes the unreachable data. It also removes index entries and blanks titles in the change log. A removal list in `system.db` and a copy on the backup share are reapplied after any restore, so old backups cannot bring the item back. The list holds IDs only.
+### History, restore and removal (step 5)
+
+- **Revisions:** `GET …/revisions` follows the document through git by its ID, so a move or a deletion does not lose it. A commit counts when it names the document or changes a path the document has had. A document's file changed only because another document moved (a link rewrite) shows as a `links` revision. The response is groups, newest first, each with its revisions. Every revision carries its version tag and the one before, its path and previous path, and a unified diff of the whole file against the previous version, header included. A group of more than one revision also carries the diff of the whole group. Paging is by group: `limit` (1 to 100, default 20) and `cursor`, which is the commit ID of the first revision of the next group. It is refused as a bad request after a permanent removal has rewritten the commits it named.
+- **Old versions** are read through their diffs. There is no route that returns the full text of an old version; restoring is how one comes back.
+- **Trash:** a document whose latest change is a deletion, and that has not been removed for good. Each entry has its last path and version tag, taken from the deletion commit. Paged by `cursor` (a sequence number).
+- **Restore:** `POST …/restore` takes `{version, reason}` and needs no `If-Match`, since it is meant to overwrite and the replaced version stays in history. For a live document `version` is required and the old content is written at the document's current path. A version tag that is not one of the document's own is a bad request, and the current version makes no commit. For a deleted document `version` defaults to its last one, and the file goes back to the path it was deleted from; if anything is at that path, or a file is in the way of one of its folders, the answer is 409 and nothing changes. Both are one commit of kind `restore`, with `updated`, `updated_by` and `updated_via` set to the person restoring. A restored deleted document answers 201; a restored version answers 200. An archived domain refuses restore and permanent removal with 409, like other changes.
+- **Change list:** `GET …/changes` takes `after` (inclusive) and `before` (exclusive), as a day or a UTC time, `author` (an actor ID such as `user:<sub>` or `agent:<name>`, matched exactly), `limit` and `cursor`. It is newest first and needs the domain admin role, so a system admin with no role in the domain is refused.
+- **Permanent removal** (`DELETE …/permanent`, domain admin) works on a live or a deleted document, and finds it by ID in the change log. In order:
+  1. The ID goes on the removal list in `system.db`, which holds IDs and nothing else.
+  2. Every path the document has had is collected from all commits, by reading the ID in each version's header. The commits are then replayed oldest first, each with those paths taken out of its tree, but only where the file at the path is this document, so another document that later took the same path is kept. A commit left with nothing else is dropped. A commit that also changed other files (a move that fixed links elsewhere) is kept, with its title and reason removed from the message. Author, committer and times are kept. Other commits are reused as they are while nothing before them changed.
+  3. In one transaction in `state.db`, the change log is remapped to the new commit IDs (version tags are blob IDs and do not change), the document's rows lose their titles and reasons and are flagged `removed`, rows of dropped commits lose their commit ID, the audit log records `document.removed` with the ID, and a `pending_head` note is written.
+  4. The branch moves to the new history, the working folder is reset, the reflog is deleted, and every object no branch reaches is deleted from the object store.
+  5. The index entries are deleted and the index database is compacted, as is `state.db`, so that deleted text does not stay in free pages or the write-ahead log.
+  6. The `pending_head` note is cleared.
+
+  A crash after step 3 is finished at the next start (the branch moves, the repository is pruned, and the index is refilled because its head is behind). A crash before step 3 changes nothing except the removal list, which does no harm.
+- **Limits of removal:** the repository must have one branch and no pack files, which is how the API makes it. A repository that has others (for instance after someone ran `git gc` by hand) is refused with 409 rather than left half cleaned. The removal does not touch other documents, so a link in another document that points at the removed one stays as written. Companion files (phase 1b) will need to be removed along with their document.
 
 ## Sign-in and permissions
 
@@ -186,7 +202,7 @@ The API records the **user or agent** and the **calling client** separately from
 
 Each log is append-only and holds a sequence number, time, actor, event, target and detail, never document content.
 
-- **`state.db` (per domain):** role granted, changed and removed, with the email or agent name as target.
+- **`state.db` (per domain):** role granted, changed and removed, with the email or agent name as target; and `document.removed`, with the document ID as target and only the number of commits rewritten and dropped as detail.
 - **`system.db`:** domain created, renamed, recoloured, archived and restored; agent registered, disabled, enabled and removed; and role changes made by system admins, naming the domain and role but not the person.
 
 ## REST API
@@ -203,7 +219,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 | `GET, PUT, DELETE …/documents/{id}` | Read, replace, delete | Read; read/write to change |
 | `GET, PUT …/documents/{id}/sections/{path}` | Read or replace one section | Read; read/write to change |
 | `POST …/documents/{id}/move` | Rename or move within the domain | Read/write |
-| `GET …/documents/{id}/revisions` | History and differences | Read |
+| `GET …/documents/{id}/revisions` | History, grouped, with differences | Read |
 | `POST …/documents/{id}/restore` | Restore a version or deleted item | Read/write |
 | `GET …/documents/{id}/backlinks` | Documents linking here | Read |
 | `DELETE …/documents/{id}/permanent` | Permanent removal | Domain admin |
