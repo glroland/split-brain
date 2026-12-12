@@ -1,5 +1,5 @@
 {{- $host := required "route.host must be set" .Values.route.host }}
-{{- range $component, $path := dict "api" "/api" "web" "/" }}
+{{- range $component, $path := dict "api" "/api" "web" "/" "mcp" "/mcp" }}
 {{- $tls := index $.Values.tls $component }}
 {{- if and $tls.existingSecret (not $tls.destinationCACertificate) }}
 {{- fail (printf "tls.%s.destinationCACertificate must be set with tls.%s.existingSecret" $component $component) }}

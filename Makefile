@@ -7,8 +7,8 @@ PROJECT  ?= split-brain
 CHART    := deploy/helm/split-brain
 VALUES   := deploy/values.local.yaml
 MODULES  := api web mcp
-# The modules that ship as container images. The MCP server's image is still to do.
-IMAGE_MODULES := api web
+# The modules that ship as container images.
+IMAGE_MODULES := api web mcp
 API_PORT ?= 8443
 WEB_PORT ?= 5173
 MCP_PORT ?= 8445

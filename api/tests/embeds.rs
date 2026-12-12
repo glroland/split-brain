@@ -231,3 +231,34 @@ impl Setup {
         walk.count()
     }
 }
+
+#[tokio::test]
+async fn a_plain_link_to_a_file_of_any_type_is_tracked_and_follows_a_move() {
+    let s = setup().await;
+    let file = s.image("docs/plan.png").await;
+    let page = s
+        .page(
+            "a.md",
+            "See [the plan](docs/plan.png) and [web](https://x.example/p.png).\n",
+        )
+        .await;
+    let (_, users) = s
+        .api
+        .get(
+            &format!(
+                "{}/documents/{}/backlinks",
+                s.base(),
+                file["id"].as_str().unwrap()
+            ),
+            &s.writer,
+        )
+        .await;
+    assert_eq!(users[0]["path"], "a.md");
+
+    let moved = s.mv(&file, "archive/plan.png").await;
+    assert_eq!(moved["links_rewritten"], 1);
+    assert_eq!(
+        s.body(&page).await,
+        "See [the plan](archive/plan.png) and [web](https://x.example/p.png).\n"
+    );
+}

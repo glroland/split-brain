@@ -1,0 +1,31 @@
+# Build with the repository root as the context (make -C mcp image does):
+# cargo reads the manifest of the API crate, a development dependency of
+# the tests, even though it does not compile it into the server.
+#
+# Compiles on the build machine's own architecture and cross-compiles to
+# amd64, which is much faster than emulating amd64 on an Apple silicon Mac.
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.100.1-slim-trixie AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc-x86-64-linux-gnu libc6-dev-amd64-cross \
+ && rustup target add x86_64-unknown-linux-gnu
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
+    CC_x86_64_unknown_linux_gnu=x86_64-linux-gnu-gcc
+WORKDIR /src
+COPY api/Cargo.toml api/Cargo.lock ./api/
+COPY api/src ./api/src
+COPY mcp/Cargo.toml mcp/Cargo.lock ./mcp/
+COPY mcp/src ./mcp/src
+WORKDIR /src/mcp
+RUN cargo build --locked --release --target x86_64-unknown-linux-gnu
+
+FROM --platform=linux/amd64 docker.io/library/debian:trixie-slim
+COPY --from=build /src/mcp/target/x86_64-unknown-linux-gnu/release/split-brain-mcp /usr/local/bin/split-brain-mcp
+# The HTTP client reads the system's trusted certificate authorities, and this
+# image has none of its own. The bundle is plain text, the same on any platform.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+# OpenShift replaces this user ID with an arbitrary one in group 0.
+USER 10001:0
+# The same port as the other services; a deployment sets the rest.
+ENV SPLIT_BRAIN_MCP_LISTEN=0.0.0.0:8443
+EXPOSE 8443
+ENTRYPOINT ["/usr/local/bin/split-brain-mcp"]

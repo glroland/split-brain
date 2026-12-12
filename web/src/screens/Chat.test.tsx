@@ -88,6 +88,27 @@ describe("the chat window", () => {
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/doc/${id}`));
   });
 
+  it("opens a linked document of any type, and does not offer to create a missing file", async () => {
+    stubApi(
+      [work],
+      status(true, true),
+      (call) => (call.method === "POST" ? lines({ text: "See [the PDF](files/plan.pdf) or [a sheet](files/gone.csv)." }, { done: true }) : undefined),
+      (call) => {
+        if (call.path !== `/domains/${work.id}/documents`) return;
+        const path = call.query.get("prefix");
+        return { items: path === "files/plan.pdf" ? [{ id, path, title: "Plan", type: "pdf", status: null, created: "", updated: "", updated_by: "", version: "v" }] : [] };
+      },
+    );
+    render(<App auth={auth} />);
+    await openChat();
+    await ask("files?");
+    fireEvent.click(await screen.findByText("a sheet"));
+    expect(await screen.findByText("files/gone.csv does not exist.")).toBeTruthy();
+    expect(location.pathname).toBe(`/d/${work.id}/browse`);
+    fireEvent.click(screen.getByText("the PDF"));
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/doc/${id}`));
+  });
+
   it("sends the conversation so far, and the document that is open", async () => {
     history.replaceState(null, "", `/d/${work.id}/doc/${id}`);
     let answer = 0;

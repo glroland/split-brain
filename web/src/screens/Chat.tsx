@@ -101,7 +101,7 @@ export function Chat({ documentId, onNavigate }: { documentId?: string; onNaviga
       if (found) {
         navigate(`/d/${domain.id}/doc/${found.id}`);
         onNavigate();
-      } else if (canWrite(domain)) {
+      } else if (canWrite(domain) && path.toLowerCase().endsWith(".md")) {
         const folder = path.split("/").slice(0, -1).join("/");
         navigate(`/d/${domain.id}/browse/${encodePath(folder)}?new=${encodeURIComponent(path)}`);
         onNavigate();

@@ -1,4 +1,4 @@
-// Builds the linux/amd64 container images and pushes them to the registry.
+// Builds the linux/amd64 container images (API, web app and MCP server) and pushes them to the registry.
 //
 // Point the Jenkins job at this file (Script Path: deploy/Jenkinsfile). Set
 // REGISTRY and PROJECT in the job's parameters, and create a "username with
@@ -70,6 +70,14 @@ pipeline
          }
       }
 
+      stage('Create Container Image for mcp')
+      {
+         steps
+         {
+            sh 'make -C mcp image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT'
+         }
+      }
+
       stage('Push images to registry')
       {
          steps
@@ -78,7 +86,7 @@ pipeline
             {
                docker.withRegistry("https://${params.REGISTRY}/", env.REGISTRY_CREDENTIALS)
                {
-                  for (image in ['split-brain-api', 'split-brain-web'])
+                  for (image in ['split-brain-api', 'split-brain-web', 'split-brain-mcp'])
                   {
                      def ref = "${params.REGISTRY}/${params.PROJECT}/${image}"
                      sh "docker tag ${ref}:${env.VERSION} ${ref}:${env.IMAGE_TAG}"
@@ -97,7 +105,7 @@ pipeline
       {
          // Free the agent's disk; the images now live in the registry.
          sh '''
-                 for image in split-brain-api split-brain-web
+                 for image in split-brain-api split-brain-web split-brain-mcp
                  do
                      docker rmi "$REGISTRY/$PROJECT/$image:$VERSION" "$REGISTRY/$PROJECT/$image:$IMAGE_TAG" "$image:$VERSION" || true
                  done

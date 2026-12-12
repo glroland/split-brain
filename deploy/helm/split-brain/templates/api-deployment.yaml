@@ -49,6 +49,21 @@ spec:
               value: {{ .Values.keycloak.apiClientId | quote }}
             - name: SPLIT_BRAIN_WEB_CLIENT_ID
               value: {{ .Values.keycloak.webClientId | quote }}
+            {{- if .Values.chat.baseUrl }}
+            - name: SPLIT_BRAIN_CHAT_BASE_URL
+              value: {{ .Values.chat.baseUrl | quote }}
+            - name: SPLIT_BRAIN_CHAT_MODEL
+              value: {{ required "chat.model must be set with chat.baseUrl" .Values.chat.model | quote }}
+            {{- with .Values.chat.apiKeySecret }}
+            {{- if .name }}
+            - name: SPLIT_BRAIN_CHAT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .name | quote }}
+                  key: {{ .key | default "apiKey" | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
           readinessProbe:
             httpGet: { path: /api/v1/health, port: https, scheme: HTTPS }
           livenessProbe:

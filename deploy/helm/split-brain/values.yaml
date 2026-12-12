@@ -32,6 +32,24 @@ api:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 512Mi }
 
+# The MCP server holds no state, so it can run more than one copy.
+mcp:
+  replicas: 1
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# The chat in the web app. It is not offered until both baseUrl and model are
+# set. The API key, if the model needs one, comes from an existing Secret:
+# never put it in these values.
+chat:
+  # An OpenAI-compatible endpoint, such as https://models.example.com/v1.
+  baseUrl: ""
+  model: ""
+  apiKeySecret:
+    name: ""
+    key: apiKey
+
 web:
   replicas: 1
   resources:
@@ -47,5 +65,8 @@ tls:
     existingSecret: ""
     destinationCACertificate: ""
   web:
+    existingSecret: ""
+    destinationCACertificate: ""
+  mcp:
     existingSecret: ""
     destinationCACertificate: ""

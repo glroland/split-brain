@@ -1,0 +1,10 @@
+# The context for mcp/Containerfile is the repository root, since the MCP
+# server's manifest names the API crate as a development dependency.
+.git
+.dev
+**/target
+**/node_modules
+**/dist
+web
+docs
+deploy

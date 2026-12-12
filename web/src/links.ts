@@ -1,15 +1,15 @@
 /**
  * Where a markdown link points inside the domain, or null when it is not a
- * link to a document (a URL, an absolute path, a bare #fragment, a non-.md
- * file, or a path that would leave the domain). `from` is the path of the
- * document holding the link.
+ * link to a document (a URL, an absolute path, a bare #fragment, or a path
+ * that would leave the domain). The document may be of any type: a page, an
+ * image, a PDF or any other file. `from` is the path of the document holding
+ * the link.
  */
 export function resolveLink(from: string, href: string): { path: string; fragment: string } | null {
-  const found = resolveTarget(from, href);
-  return found && found.path.toLowerCase().endsWith(".md") ? found : null;
+  return resolveTarget(from, href);
 }
 
-/** Like `resolveLink`, for a target of any type, such as an embedded image. */
+/** The same, for a target such as an embedded image. */
 export function resolveTarget(from: string, href: string): { path: string; fragment: string } | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("/") || href.startsWith("#") || href.startsWith("//")) {
     return null;

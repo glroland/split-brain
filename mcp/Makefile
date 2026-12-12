@@ -1,6 +1,13 @@
 -include ../config.mk
 
-.PHONY: build test lint clean
+VERSION  := $(shell cat ../VERSION)
+ENGINE   ?= podman
+REGISTRY ?= registry.example.com
+PROJECT  ?= split-brain
+IMAGE    := split-brain-mcp
+REF      := $(REGISTRY)/$(PROJECT)/$(IMAGE):$(VERSION)
+
+.PHONY: build test lint image push release clean
 
 build:
 	cargo build --locked --release
@@ -12,6 +19,15 @@ lint:
 # The tests start the real REST API (as a library) against a fake Keycloak realm.
 test: lint
 	cargo test --locked
+
+# The context is the repository root: see Containerfile.
+image:
+	$(ENGINE) build --platform linux/amd64 -f Containerfile -t $(IMAGE):$(VERSION) -t $(REF) ..
+
+push:
+	$(ENGINE) push $(REF)
+
+release: test image push
 
 clean:
 	cargo clean

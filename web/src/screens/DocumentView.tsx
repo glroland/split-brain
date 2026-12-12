@@ -38,7 +38,7 @@ export function DocumentView({ id }: { id: string }) {
       });
       const found = page.items.find((item) => item.path === path);
       if (found) navigate(`${base}/doc/${found.id}`);
-      else if (canWrite(domain)) {
+      else if (canWrite(domain) && path.toLowerCase().endsWith(".md")) {
         const folder = path.split("/").slice(0, -1).join("/");
         navigate(`${base}/browse/${encodePath(folder)}?new=${encodeURIComponent(path)}`);
       } else setNotice(`${path} does not exist.`);

@@ -50,6 +50,9 @@ pub fn migrations() -> Vec<&'static str> {
         // Images and other files a page embeds are links too. The head is
         // forgotten again so the references are found in the existing text.
         "DELETE FROM meta WHERE key = 'head';",
+        // Links to documents of any type are tracked, not only to markdown.
+        // The head is forgotten once more to find them in the existing text.
+        "DELETE FROM meta WHERE key = 'head';",
     ]
 }
 

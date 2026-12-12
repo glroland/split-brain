@@ -42,16 +42,24 @@ describe("renderMarkdown", () => {
     expect(html).toContain('data-doc-path="projects/notes/b c.md"');
     expect(html).toContain('href="#here"');
   });
+
+  it("marks links to files of any type, not only pages", () => {
+    const html = renderMarkdown("[plan](plan.pdf) [data](../d/x.csv) [web](https://x.org/a.pdf)", "a/b.md");
+    expect(html).toContain('data-doc-path="a/plan.pdf"');
+    expect(html).toContain('data-doc-path="d/x.csv"');
+    expect(html).toContain('target="_blank"');
+  });
 });
 
 describe("resolveLink", () => {
-  it("resolves relative .md targets and rejects everything else", () => {
+  it("resolves relative targets of any type and rejects everything else", () => {
     expect(resolveLink("a/b.md", "c.md")).toEqual({ path: "a/c.md", fragment: "" });
     expect(resolveLink("a/b.md", "./x/../c.md?q#h")).toEqual({ path: "a/c.md", fragment: "?q#h" });
     expect(resolveLink("a/b.md", "../../c.md")).toBeNull();
     expect(resolveLink("a/b.md", "/c.md")).toBeNull();
     expect(resolveLink("a/b.md", "https://x.org/c.md")).toBeNull();
-    expect(resolveLink("a/b.md", "c.png")).toBeNull();
+    expect(resolveLink("a/b.md", "c.png")).toEqual({ path: "a/c.png", fragment: "" });
+    expect(resolveLink("a/b.md", "../files/plan%20v2.pdf#page=2")).toEqual({ path: "files/plan v2.pdf", fragment: "#page=2" });
     expect(resolveLink("a/b.md", "#h")).toBeNull();
   });
 });

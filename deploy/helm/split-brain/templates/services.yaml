@@ -1,4 +1,4 @@
-{{- range $component := list "api" "web" }}
+{{- range $component := list "api" "web" "mcp" }}
 {{- $ctx := dict "root" $ "component" $component }}
 ---
 apiVersion: v1

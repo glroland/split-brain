@@ -1,0 +1,89 @@
+{{- $ctx := dict "root" $ "component" "mcp" }}
+{{- $host := required "route.host must be set" .Values.route.host }}
+{{- $apiTls := .Values.tls.api }}
+# What the MCP server trusts when it calls the API inside the cluster: the
+# service CA that OpenShift injects here, or the CA of your own API certificate.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "split-brain.fullname" . }}-mcp-ca
+  labels:
+    {{- include "split-brain.labels" $ctx | nindent 4 }}
+  {{- if not $apiTls.existingSecret }}
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"
+  {{- end }}
+{{- if $apiTls.existingSecret }}
+data:
+  service-ca.crt: |
+    {{- required "tls.api.destinationCACertificate must be set with tls.api.existingSecret" $apiTls.destinationCACertificate | nindent 4 }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "split-brain.fullname" . }}-mcp
+  labels:
+    {{- include "split-brain.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.mcp.replicas }}
+  selector:
+    matchLabels:
+      {{- include "split-brain.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "split-brain.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "split-brain.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: mcp
+          image: {{ include "split-brain.image" $ctx | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "split-brain.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: https
+              containerPort: 8443
+          env:
+            - name: SPLIT_BRAIN_MCP_LISTEN
+              value: 0.0.0.0:8443
+            - name: SPLIT_BRAIN_TLS_CERT
+              value: /etc/split-brain/tls/tls.crt
+            - name: SPLIT_BRAIN_TLS_KEY
+              value: /etc/split-brain/tls/tls.key
+            # The API's service, reached over HTTPS inside the cluster.
+            - name: SPLIT_BRAIN_MCP_API_URL
+              value: https://{{ include "split-brain.fullname" . }}-api.{{ .Release.Namespace }}.svc:8443
+            - name: SPLIT_BRAIN_MCP_API_CA_FILE
+              value: /etc/split-brain/api-ca/service-ca.crt
+            # The route's host name, which is what clients put in Host.
+            - name: SPLIT_BRAIN_MCP_ALLOWED_HOSTS
+              value: {{ $host | quote }}
+          readinessProbe:
+            httpGet: { path: /health, port: https, scheme: HTTPS }
+          livenessProbe:
+            httpGet: { path: /health, port: https, scheme: HTTPS }
+            initialDelaySeconds: 10
+          resources:
+            {{- toYaml .Values.mcp.resources | nindent 12 }}
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/split-brain/tls
+              readOnly: true
+            - name: api-ca
+              mountPath: /etc/split-brain/api-ca
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ include "split-brain.tlsSecret" $ctx }}
+        - name: api-ca
+          configMap:
+            name: {{ include "split-brain.fullname" . }}-mcp-ca

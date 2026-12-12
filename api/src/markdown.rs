@@ -166,14 +166,10 @@ pub struct Link {
 
 impl Link {
     /// The domain path this points at, if it is a relative path that stays
-    /// inside the domain. A page link must lead to a markdown file; an image
-    /// may lead to any document.
+    /// inside the domain. A link, like an image, may lead to a document of
+    /// any type.
     pub fn resolve(&self, source: &str) -> Option<String> {
-        if self.image {
-            resolve_path(source, &self.target)
-        } else {
-            resolve(source, &self.target)
-        }
+        resolve_path(source, &self.target)
     }
 }
 
@@ -321,12 +317,6 @@ fn has_scheme(path: &str) -> bool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
     })
-}
-
-/// The domain path a link points at, if it is a relative link to a markdown
-/// file that stays inside the domain.
-pub fn resolve(source: &str, target: &str) -> Option<String> {
-    resolve_path(source, target).filter(|path| path.to_lowercase().ends_with(".md"))
 }
 
 /// The domain path a relative target points at, of any type, if it stays
@@ -501,15 +491,21 @@ mod tests {
     }
 
     #[test]
-    fn an_image_may_point_at_any_document_but_a_page_link_only_at_markdown() {
-        let body = "![plan](img/plan.png) [pic](img/plan.png) ![web](https://x.example/a.png) ![up](../../out.png)\n";
+    fn an_image_or_a_link_may_point_at_a_document_of_any_type() {
+        let body = "![plan](img/plan.png) [pic](img/plan.png) [doc](files/a.pdf) ![web](https://x.example/a.png) ![up](../../out.png)\n";
         let found: Vec<Option<String>> = links(body)
             .iter()
             .map(|link| link.resolve("notes/a.md"))
             .collect();
         assert_eq!(
             found,
-            [Some("notes/img/plan.png".to_string()), None, None, None]
+            [
+                Some("notes/img/plan.png".to_string()),
+                Some("notes/img/plan.png".to_string()),
+                Some("notes/files/a.pdf".to_string()),
+                None,
+                None
+            ]
         );
     }
 
@@ -535,24 +531,36 @@ mod tests {
 
     #[test]
     fn targets_resolve_to_paths_inside_the_domain() {
-        assert_eq!(resolve("notes/a.md", "b.md").as_deref(), Some("notes/b.md"));
-        assert_eq!(resolve("notes/a.md", "../c.md#x").as_deref(), Some("c.md"));
         assert_eq!(
-            resolve("a.md", "my%20dir/b.md").as_deref(),
+            resolve_path("notes/a.md", "b.md").as_deref(),
+            Some("notes/b.md")
+        );
+        assert_eq!(
+            resolve_path("notes/a.md", "../c.md#x").as_deref(),
+            Some("c.md")
+        );
+        assert_eq!(
+            resolve_path("a.md", "my%20dir/b.md").as_deref(),
             Some("my dir/b.md")
         );
-        assert_eq!(resolve("a.md", "./x/./y.MD").as_deref(), Some("x/y.MD"));
+        assert_eq!(
+            resolve_path("a.md", "./x/./y.MD").as_deref(),
+            Some("x/y.MD")
+        );
         for none in [
             "../out.md",
             "/abs.md",
             "https://example.com/a.md",
             "mailto:x@example.com",
             "#top",
-            "image.png",
             "",
         ] {
-            assert_eq!(resolve("a.md", none), None, "{none}");
+            assert_eq!(resolve_path("a.md", none), None, "{none}");
         }
+        assert_eq!(
+            resolve_path("a.md", "image.png").as_deref(),
+            Some("image.png")
+        );
     }
 
     #[test]
@@ -567,7 +575,7 @@ mod tests {
         );
         let from = "p/q/a.md";
         let to = "r s/b.md";
-        assert_eq!(resolve(from, &relative(from, to)).as_deref(), Some(to));
+        assert_eq!(resolve_path(from, &relative(from, to)).as_deref(), Some(to));
     }
 
     #[test]
