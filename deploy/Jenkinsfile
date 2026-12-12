@@ -1,9 +1,10 @@
 // Builds the linux/amd64 container images (API, web app and MCP server) and pushes them to the registry.
 //
-// Point the Jenkins job at this file (Script Path: deploy/Jenkinsfile). Set
-// REGISTRY and PROJECT in the job's parameters, and create a "username with
+// Point the Jenkins job at this file (Script Path: deploy/Jenkinsfile). Set the
+// REGISTRY environment variable (Manage Jenkins > System > Global properties >
+// Environment variables) to the registry host, and create a "username with
 // password" credential for the registry whose ID matches REGISTRY_CREDENTIALS.
-// The repository is public, so none of these are committed.
+// The repository is public, so the real host is not committed.
 //
 // Each image is pushed as api, web and mcp, tagged with the Jenkins build number.
 // Deploy with image.tag set to that number.
@@ -17,15 +18,10 @@ pipeline
       buildDiscarder(logRotator(numToKeepStr: '3'))
    }
 
-   parameters
-   {
-      string(name: 'REGISTRY', defaultValue: 'registry.example.com', description: 'Registry host')
-      string(name: 'PROJECT', defaultValue: 'split-brain', description: 'Organisation or project in the registry that holds the images')
-   }
-
    environment
    {
       REGISTRY_CREDENTIALS = 'split-brain-registry'
+      PROJECT = 'split-brain'
       ENGINE = 'docker'
    }
 
@@ -44,9 +40,9 @@ pipeline
 
             script
             {
-               if (params.REGISTRY == 'registry.example.com')
+               if (!env.REGISTRY)
                {
-                  error 'Set the REGISTRY parameter to the real registry host'
+                  error 'Set the REGISTRY environment variable to the registry host'
                }
                env.IMAGE_TAG = env.BUILD_NUMBER
             }
@@ -83,11 +79,11 @@ pipeline
          {
             script
             {
-               docker.withRegistry("https://${params.REGISTRY}/", env.REGISTRY_CREDENTIALS)
+               docker.withRegistry("https://${env.REGISTRY}/", env.REGISTRY_CREDENTIALS)
                {
                   for (image in ['api', 'web', 'mcp'])
                   {
-                     def ref = "${params.REGISTRY}/${params.PROJECT}/${image}"
+                     def ref = "${env.REGISTRY}/${env.PROJECT}/${image}"
                      sh "docker push ${ref}:${env.IMAGE_TAG}"
                   }
                }
