@@ -204,6 +204,40 @@ hr {
   font-weight: 600;
 }
 
+/* Icon buttons in the band tilt on hover, as Luminary's do. */
+.tilt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.3s ease;
+}
+
+.tilt:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--selected);
+  text-decoration: none;
+  transform: rotate(20deg);
+}
+
+.tilt.current {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--selected);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tilt:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
 /* The domain picker carries the domain's colour as a dot. */
 .band select[aria-label="Domain"] {
   border-left: 0.6rem solid var(--domain);
@@ -1006,14 +1040,14 @@ button.tag {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.25rem;
-  margin: 0 0 0.75rem;
+  margin: 0.75rem 0 0;
   padding: 0.6rem;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius);
 }
 
 .report {
-  margin-bottom: 0.5rem;
+  margin-top: 0.5rem;
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1247,4 +1281,46 @@ button.tag {
 button.destructive {
   border-color: var(--danger-border);
   color: var(--danger);
+}
+
+/* --- Quick document ---------------------------------------------------- */
+
+.quick-name {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.quick-path {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+/* The folder reads as plain text, and is a button only to change it. */
+button.quick-folder,
+button.quick-folder:hover:not(:disabled) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9rem;
+}
+
+button.quick-folder:hover:not(:disabled) {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.quick .toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
 }

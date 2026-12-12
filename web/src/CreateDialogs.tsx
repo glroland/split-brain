@@ -5,7 +5,7 @@ import { createFolder } from "./documentActions";
 import { FolderPicker, validFolderName } from "./FolderPicker";
 import { Problem } from "./Link";
 import { encodePath } from "./links";
-import { isTextKind, join, kindOf, stem } from "./names";
+import { defaultTitle, isTextKind, join, kindOf } from "./names";
 import { navigate } from "./router";
 import type { DocumentFull } from "./types";
 
@@ -32,7 +32,7 @@ export function NewDocumentDialog({ folder, name: first = "", onClose }: { folde
     setError(undefined);
     try {
       const { data } = await api.request<DocumentFull>("POST", `/domains/${domain.id}/documents`, {
-        body: { path, title: stem(path) },
+        body: { path, title: defaultTitle(path) },
       });
       changed();
       onClose();
@@ -54,7 +54,7 @@ export function NewDocumentDialog({ folder, name: first = "", onClose }: { folde
         </label>
         <p className="meta">
           A markdown (.md), text (.txt), YAML (.yaml), JSON (.json) or CSV (.csv) file, made at{" "}
-          <code>{path || "…"}</code>. The document is named after the file; rename it from the tree. To add images, PDFs and
+          <code>{path || "…"}</code>. The document is named after the file, extension included; rename it from the tree. To add images, PDFs and
           other files, choose or drop them in the tree.
         </p>
         {error && <Problem error={error} />}

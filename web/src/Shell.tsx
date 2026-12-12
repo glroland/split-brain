@@ -9,10 +9,12 @@ import { DocumentView } from "./screens/DocumentView";
 import { DomainAdmin } from "./screens/DomainAdmin";
 import { Edit } from "./screens/Edit";
 import { History } from "./screens/History";
+import { Quick } from "./screens/Quick";
 import { Search } from "./screens/Search";
 import { System } from "./screens/System";
 import { Trash } from "./screens/Trash";
 import { applyTheme, getTheme, type Theme } from "./theme";
+import { canWrite } from "./types";
 import { Tree } from "./Tree";
 
 export function Shell() {
@@ -41,7 +43,7 @@ export function Shell() {
   const style = shown
     ? ({ "--domain": shown.colour, "--on-domain": readableOn(shown.colour) } as React.CSSProperties)
     : undefined;
-  const sections = ["search", "trash", "admin"];
+  const sections = ["new", "search", "trash", "admin"];
   const here = (section: string) => {
     const prefix = `/d/${shown?.id}`;
     const named = sections.find((name) => path.startsWith(`${prefix}/${name}`));
@@ -82,19 +84,30 @@ export function Shell() {
         <nav aria-label="Main" className="main-nav">
           {shown && (
             <>
+              {canWrite(shown) && <Link to={`${base}/new`} className={here("new")}>New</Link>}
               <Link to={`${base}/browse`} className={here("browse")}>Browse</Link>
               <Link to={`${base}/search`} className={here("search")}>Search</Link>
               <Link to={`${base}/trash`} className={here("trash")}>Trash</Link>
               {shown.role === "admin" && <Link to={`${base}/admin`} className={here("admin")}>Admin</Link>}
             </>
           )}
-          {me.system_admin && <Link to="/system" className={system ? "current" : undefined}>System</Link>}
         </nav>
         <span className="spacer" />
+        {me.system_admin && (
+          <Link to="/system" className={`icon-button tilt${system ? " current" : ""}`} label="System" current={system}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
+              />
+            </svg>
+          </Link>
+        )}
         <span className="who" title={me.email ?? me.actor}>{me.email ?? me.actor}</span>
         <button
           type="button"
-          className="icon-button"
+          className="icon-button tilt"
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           onClick={() => {
             const next = theme === "dark" ? "light" : "dark";
@@ -192,6 +205,7 @@ function Screen({ path }: { path: string }) {
   if (edit) return <Edit key={edit.id} id={edit.id!} />;
   const history = match("/d/:domain/history/:id", path);
   if (history) return <History key={history.id} id={history.id!} />;
+  if (match("/d/:domain/new", path)) return <Quick />;
   if (match("/d/:domain/search", path)) return <Search />;
   if (match("/d/:domain/trash", path)) return <Trash />;
   const admin = match("/d/:domain/admin/:tab", path) ?? match("/d/:domain/admin", path);

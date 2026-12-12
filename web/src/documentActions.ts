@@ -1,5 +1,5 @@
 import type { Api } from "./api";
-import { stem } from "./names";
+import { defaultTitle } from "./names";
 import type { DocumentFull, Folder, Moved, Summary } from "./types";
 
 export interface MoveResult {
@@ -27,9 +27,9 @@ export async function moveDocument(
   });
   let moved = data;
   let said = "Moved.";
-  if (doc.title === stem(doc.path) && stem(data.path) !== data.title) {
+  if (doc.title === defaultTitle(doc.path) && defaultTitle(data.path) !== data.title) {
     try {
-      const named = await api.request<DocumentFull>("PUT", url, { version: data.version, body: { title: stem(data.path) } });
+      const named = await api.request<DocumentFull>("PUT", url, { version: data.version, body: { title: defaultTitle(data.path) } });
       moved = { ...data, title: named.data.title, version: named.data.version };
     } catch {
       said = "Moved, but the name could not follow the new file name. Rename it from the tree.";

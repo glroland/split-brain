@@ -2,11 +2,27 @@ import type { ReactNode } from "react";
 import { navigate } from "./router";
 
 /** An in-app link that does not reload the page. */
-export function Link({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
+export function Link({
+  to,
+  children,
+  className,
+  label,
+  current,
+}: {
+  to: string;
+  children: ReactNode;
+  className?: string;
+  /** For a link that holds only an icon: its name, shown as a tooltip too. */
+  label?: string;
+  current?: boolean;
+}) {
   return (
     <a
       href={to}
       className={className}
+      aria-label={label}
+      title={label}
+      aria-current={current ? "page" : undefined}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
         event.preventDefault();

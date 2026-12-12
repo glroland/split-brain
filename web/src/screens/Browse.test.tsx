@@ -31,7 +31,7 @@ describe("Browse", () => {
     expect(calls.at(-1)?.query.get("path")).toBe("projects");
   });
 
-  it("creates a document named after its file", async () => {
+  it("creates a document named after its file, extension included", async () => {
     const calls = stubApi([work], (call) => {
       if (call.path.endsWith("/folders")) return { path: "", folders: [], documents: [] };
       if (call.method === "POST") return new Response(JSON.stringify(document(id, "my-note.md", "My note", "")), { status: 201 });
@@ -43,7 +43,7 @@ describe("Browse", () => {
     fireEvent.change(dialog.getByLabelText("File name"), { target: { value: "my-note.md" } });
     fireEvent.click(dialog.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${id}`));
-    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ path: "my-note.md", title: "my-note" });
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ path: "my-note.md", title: "my-note.md" });
   });
 
   it("hides creating for a reader", async () => {

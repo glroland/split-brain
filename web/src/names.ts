@@ -4,13 +4,21 @@ export function isMarkdownName(name: string): boolean {
 }
 
 /**
- * The name a document gets from its file: the file name without its
- * extension. A document's name differs from this only after a rename.
+ * A file name without its extension.
  */
 export function stem(path: string): string {
   const file = path.split("/").pop() ?? "";
   const dot = file.lastIndexOf(".");
   return dot > 0 ? file.slice(0, dot) : file;
+}
+
+/**
+ * The name a document is given when its file is added: the whole file name
+ * for markdown (so `note.md` stays `note.md`), and the file name without its
+ * extension for every other type.
+ */
+export function defaultTitle(path: string): string {
+  return isMarkdownName(path.split("/").pop() ?? "") ? (path.split("/").pop() ?? "") : stem(path);
 }
 
 /** A document's type, from its file name. The API decides it the same way. */

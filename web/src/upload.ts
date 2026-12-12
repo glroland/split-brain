@@ -1,5 +1,5 @@
 import type { Api } from "./api";
-import { isMarkdownName, join, maxFile, stem } from "./names";
+import { defaultTitle, isMarkdownName, join, maxFile } from "./names";
 import type { DocumentFull } from "./types";
 
 export interface UploadReport {
@@ -28,11 +28,11 @@ export async function uploadFiles(api: Api, domain: string, folder: string, file
       const path = join(folder, file.name);
       if (isMarkdownName(file.name)) {
         const body = await readText(file);
-        await api.request<DocumentFull>("POST", `/domains/${domain}/documents`, { body: { path, title: stem(path), body } });
+        await api.request<DocumentFull>("POST", `/domains/${domain}/documents`, { body: { path, title: defaultTitle(path), body } });
       } else {
         if (file.size > maxFile) throw new Error("it is larger than 25 MB");
         await api.request<DocumentFull>("POST", `/domains/${domain}/files`, {
-          query: { path, title: stem(path) },
+          query: { path, title: defaultTitle(path) },
           raw: file,
         });
       }

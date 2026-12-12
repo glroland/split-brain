@@ -198,7 +198,7 @@ describe("making folders and documents", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${note}`));
     const posts = calls.filter((call) => call.method === "POST");
-    expect(posts.map((call) => call.body)).toEqual([{ path: "projects/ideas" }, { path: "projects/ideas/x.md", title: "x" }]);
+    expect(posts.map((call) => call.body)).toEqual([{ path: "projects/ideas" }, { path: "projects/ideas/x.md", title: "x.md" }]);
   });
 
   it("moves a document by choosing its folder", async () => {

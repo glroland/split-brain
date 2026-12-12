@@ -5,7 +5,7 @@ import { MoveDialog, PropertiesDialog, TrashDocumentDialog, TrashFolderDialog } 
 import { useDomain, useSession, useTree } from "./context";
 import { Problem } from "./Link";
 import { encodePath } from "./links";
-import { folderOf, isTextKind, join, stem } from "./names";
+import { defaultTitle, folderOf, isTextKind, join } from "./names";
 import { match, navigate, useLocation } from "./router";
 import { canWrite, type Folder, type Summary } from "./types";
 import { type UploadReport, uploadFiles } from "./upload";
@@ -339,7 +339,7 @@ export function Tree() {
   const docItem = (doc: Summary): ReactNode => {
     const key = `d:${doc.id}`;
     const file = doc.path.split("/").pop();
-    const renamed = doc.title !== stem(doc.path);
+    const renamed = doc.title !== defaultTitle(doc.path);
     return (
       <li
         key={key}
@@ -417,6 +417,38 @@ export function Tree() {
   const into = activeFolder ?? "";
   return (
     <nav aria-label="Documents" className="tree-nav" {...target("")}>
+      <ul role="tree" aria-label={domain.name} className="tree" ref={tree} onKeyDown={onKeyDown} onFocus={(event) => {
+        const key = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset.key;
+        if (key) setFocus(key);
+      }}>
+        <li
+          role="treeitem"
+          aria-expanded={isOpen}
+          aria-selected={activeFolder === ""}
+          data-key="f:"
+          data-folder=""
+          tabIndex={focus === "f:" ? 0 : -1}
+        >
+          <div className={`row${activeFolder === "" ? " current" : ""}${dropOn === "" ? " drop" : ""}`} {...target("")} {...menuProps({ folder: "" }, "f:")}>
+            <button type="button" className="twist" tabIndex={-1} aria-label={`${isOpen ? "Collapse" : "Expand"} ${domain.name}`} onClick={() => toggle("")}>
+              {isOpen ? "▾" : "▸"}
+            </button>
+            <a
+              className="name"
+              href={`${base}/browse`}
+              tabIndex={-1}
+              onClick={(event) => {
+                event.preventDefault();
+                navigate(`${base}/browse`);
+              }}
+            >
+              {domain.name}
+            </a>
+            {actionsButton({ folder: "" }, "f:", domain.name)}
+          </div>
+          {isOpen && contents("")}
+        </li>
+      </ul>
       {writable && (
         <p className="upload">
           <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
@@ -450,38 +482,6 @@ export function Tree() {
           </button>
         </div>
       )}
-      <ul role="tree" aria-label={domain.name} className="tree" ref={tree} onKeyDown={onKeyDown} onFocus={(event) => {
-        const key = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset.key;
-        if (key) setFocus(key);
-      }}>
-        <li
-          role="treeitem"
-          aria-expanded={isOpen}
-          aria-selected={activeFolder === ""}
-          data-key="f:"
-          data-folder=""
-          tabIndex={focus === "f:" ? 0 : -1}
-        >
-          <div className={`row${activeFolder === "" ? " current" : ""}${dropOn === "" ? " drop" : ""}`} {...target("")} {...menuProps({ folder: "" }, "f:")}>
-            <button type="button" className="twist" tabIndex={-1} aria-label={`${isOpen ? "Collapse" : "Expand"} ${domain.name}`} onClick={() => toggle("")}>
-              {isOpen ? "▾" : "▸"}
-            </button>
-            <a
-              className="name"
-              href={`${base}/browse`}
-              tabIndex={-1}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(`${base}/browse`);
-              }}
-            >
-              {domain.name}
-            </a>
-            {actionsButton({ folder: "" }, "f:", domain.name)}
-          </div>
-          {isOpen && contents("")}
-        </li>
-      </ul>
       {menu && (
         <ContextMenu
           x={menu.x}
