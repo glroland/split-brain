@@ -1,10 +1,10 @@
 # Copy what you need to change into deploy/values.local.yaml (not committed).
 
 image:
-  registry: registry.example.com
+  registry: registry.home.glroland.com
   repository: split-brain
   # Empty means the chart's appVersion.
-  tag: ""
+  tag: "4"
   pullPolicy: IfNotPresent
   # Names of existing pull secrets, as [{name: ...}].
   pullSecrets: []
@@ -14,11 +14,11 @@ route:
   # suffix exactly as written, so it starts with the separator: ".apps.example.com"
   # gives split-brain-web.apps.example.com, and "-prod.apps.example.com" gives
   # split-brain-web-prod.apps.example.com. The router's own certificate is presented.
-  hostSuffix: ""
+  hostSuffix: "-split-brain.apps.ocp.home.glroland.com"
 
 # Used from step 2 (sign-in) on.
 keycloak:
-  url: https://keycloak.example.com
+  url: https://sso.apps.ocp.home.glroland.com
   realm: split-brain
   apiClientId: split-brain-api
   webClientId: split-brain-web
@@ -46,10 +46,10 @@ mcp:
 # never put it in these values.
 chat:
   # An OpenAI-compatible endpoint, such as https://models.example.com/v1.
-  baseUrl: ""
-  model: ""
+  baseUrl: "https://maas.apps.ocp.home.glroland.com/v1"
+  model: "gemma-4"
   apiKeySecret:
-    name: ""
+    name: "split-brain-secrets"
     key: apiKey
 
 web:
