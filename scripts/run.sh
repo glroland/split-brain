@@ -10,13 +10,13 @@ tls=$PWD/.dev/tls
 api_port=${API_PORT:-8443}
 web_port=${WEB_PORT:-5173}
 
-mkdir -p .dev
+mkdir -p .dev target/data
 chmod 700 .dev
 # The local Keycloak's certificate is this one, so the API needs it either way.
 openssl x509 -checkend 86400 -noout -in "$tls/tls.crt" >/dev/null 2>&1 || scripts/dev-cert.sh "$tls"
 
 # make run-keycloak or make dev provides the Keycloak these point to.
-api_common=(SPLIT_BRAIN_DATA_DIR="$PWD/.dev/data"
+api_common=(SPLIT_BRAIN_DATA_DIR="$PWD/target/data"
     SPLIT_BRAIN_KEYCLOAK_URL=https://localhost:8444 SPLIT_BRAIN_KEYCLOAK_REALM=split-brain
     SPLIT_BRAIN_KEYCLOAK_CA_FILE="$tls/tls.crt")
 

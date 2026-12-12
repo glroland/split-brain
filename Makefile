@@ -11,9 +11,10 @@ API_PORT ?= 8443
 WEB_PORT ?= 5173
 export ENGINE API_PORT WEB_PORT
 
-.PHONY: help build test lint images push test-images test-keycloak chart-test package release deploy dev run-api run-web run-keycloak clean check-registry
+.PHONY: help install build test lint images push test-images test-keycloak chart-test package release deploy dev run-api run-web run-keycloak clean check-registry
 
 help:
+	@echo "make install      check the tools and fetch the dependencies for building and testing"
 	@echo "make run-api      run the API locally over plain HTTP (port $(API_PORT))"
 	@echo "make run-web      run the web app locally over plain HTTP (port $(WEB_PORT))"
 	@echo "make run-keycloak run only the throwaway Keycloak (port 8444)"
@@ -27,8 +28,23 @@ help:
 	@echo "make release      test, push images, package the chart and tag v$(VERSION)"
 	@echo "make deploy       install or upgrade on OpenShift"
 
-build lint clean:
+# Installs nothing on the system: it reports missing tools and fetches the
+# project's own dependencies (Cargo crates and npm packages).
+install:
+	@missing=; for tool in cargo node npm openssl curl helm $(ENGINE); do \
+		command -v $$tool >/dev/null || missing="$$missing $$tool"; done; \
+		test -z "$$missing" || { echo "Missing tools:$$missing" >&2; exit 1; }
+	@cargo fmt --version >/dev/null && cargo clippy --version >/dev/null || { echo "Run: rustup component add rustfmt clippy" >&2; exit 1; }
+	cd api && cargo fetch --locked
+	cd web && npm ci --no-audit --no-fund
+
+build lint:
 	@set -e; for module in $(MODULES); do $(MAKE) -C $$module $@; done
+
+# target/ holds the local run's domain data (target/data).
+clean:
+	@set -e; for module in $(MODULES); do $(MAKE) -C $$module clean; done
+	rm -rf target
 
 test: chart-test
 	@set -e; for module in $(MODULES); do $(MAKE) -C $$module test; done

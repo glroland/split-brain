@@ -7,7 +7,9 @@ audit log. There are no documents yet.
 
 ## Run locally
 
-You need Rust (stable), Node 22.12 or later, Podman and openssl.
+You need Rust (stable, with rustfmt and clippy), Node 22.12 or later, Podman,
+Helm, curl and openssl. `make install` checks for them and fetches the
+dependencies.
 
 Run each in its own terminal.
 
@@ -18,7 +20,7 @@ make run-web       # http://localhost:5173
 ```
 
 The API starts without Keycloak, but only the health check works until it is
-up. Its data goes to `.dev/data`. The dev realm has two users, `dev-admin` (a
+up. Its data goes to `target/data`, which `make clean` removes. The dev realm has two users, `dev-admin` (a
 system admin) and `dev-user`, with passwords in `.dev/secrets.env`.
 
 These use plain HTTP, for local work only. The web app forwards `/api` to the
