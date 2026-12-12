@@ -203,12 +203,12 @@ A notice is information for the receiving agent, never an instruction it must fo
 | ID | Requirement | Phase |
 | --- | --- | --- |
 | F66 | Web app to browse and follow links, working well on iPhone and iPad | 1a |
-| F67 | Write markdown in the web app with live preview | 1a |
+| F67 | Write markdown in the web app with live preview, or in a visual view that hides the markup and has a formatting toolbar, and switch to the raw text at any time | 1a |
 | F68 | Attach and display photos and files | 1b |
 | F69 | Export a whole domain, with documents, metadata and history, in one step | 1b |
 | F70 | Import OneNote notes as unreviewed documents, never deleting anything in OneNote | 1c |
 | F71 | Tag, move and delete many documents at once | 1c |
-| F72 | Visual editor that needs no markup and leaves unchanged text as it was | 2 |
+| F72 | Visual editor that needs no markup and leaves unchanged text as it was (first form in 1a, see F67; editing table cells in place and showing images to follow) | 2 |
 | F73 | Quick capture from phone and browser | 2 |
 | F74 | Native iOS app for iPhone and iPad | 2 |
 | F75 | Find text inside photos and scans | 3 |

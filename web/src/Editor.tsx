@@ -1,13 +1,19 @@
 import { autocompletion, type CompletionContext } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { useEffect, useImperativeHandle, useRef } from "react";
 import { relativeLink } from "./links";
+import { applyMarkup, type MarkupCommand } from "./markup";
+import { visualMarkdown } from "./visual";
+
+export type EditorMode = "visual" | "raw";
 
 export interface EditorHandle {
   setValue(text: string): void;
+  /** Applies a toolbar action to the selected text. */
+  format(command: MarkupCommand): void;
 }
 
 export interface LinkTarget {
@@ -18,6 +24,8 @@ export interface LinkTarget {
 interface Props {
   ref?: React.Ref<EditorHandle>;
   initialValue: string;
+  /** Visual hides the markup; raw shows the text as it is saved. */
+  mode: EditorMode;
   /** The path of the document being edited, for relative links. */
   from: string;
   onChange(text: string): void;
@@ -29,9 +37,10 @@ interface Props {
 const escapeTitle = (title: string) => title.replace(/[[\]\\]/g, "\\$&");
 
 /** CodeMirror 6, with `[[` offering documents and inserting an ordinary link. */
-export function Editor({ ref, initialValue, from, onChange, onSave, findLinks }: Props) {
+export function Editor({ ref, initialValue, mode, from, onChange, onSave, findLinks }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const style = useRef(new Compartment());
   const latest = useRef({ onChange, onSave, findLinks, from });
   latest.current = { onChange, onSave, findLinks, from };
 
@@ -40,6 +49,12 @@ export function Editor({ ref, initialValue, from, onChange, onSave, findLinks }:
       const current = view.current;
       if (!current) return;
       current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: text } });
+    },
+    format(command) {
+      const current = view.current;
+      if (!current) return;
+      applyMarkup(current, command);
+      current.focus();
     },
   }));
 
@@ -66,6 +81,7 @@ export function Editor({ ref, initialValue, from, onChange, onSave, findLinks }:
           history(),
           markdown(),
           EditorView.lineWrapping,
+          style.current.of(mode === "visual" ? visualMarkdown : []),
           autocompletion({ override: [complete] }),
           keymap.of([
             { key: "Mod-s", run: () => (latest.current.onSave(), true) },
@@ -87,5 +103,9 @@ export function Editor({ ref, initialValue, from, onChange, onSave, findLinks }:
     // The editor is made once; a new starting text means a new editor (a key).
   }, []);
 
-  return <div className="editor" ref={host} />;
+  useEffect(() => {
+    view.current?.dispatch({ effects: style.current.reconfigure(mode === "visual" ? visualMarkdown : []) });
+  }, [mode]);
+
+  return <div className="editor" data-mode={mode} ref={host} />;
 }

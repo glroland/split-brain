@@ -10,7 +10,7 @@ import { autosave } from "./Edit";
 vi.mock("../Editor", () => ({
   Editor: ({ ref, initialValue, onChange, onSave, findLinks }: any) => {
     const [text, setText] = useState(initialValue);
-    useImperativeHandle(ref, () => ({ setValue: setText }));
+    useImperativeHandle(ref, () => ({ setValue: setText, format: (command: string) => setText(`${command}!`) }));
     return (
       <>
         <textarea aria-label="Document text" value={text} onChange={(e) => (setText(e.target.value), onChange(e.target.value))} />
@@ -60,9 +60,34 @@ describe("Edit", () => {
     autosave.ms = 100000;
     render(<App auth={auth} />);
     await screen.findByLabelText("Document text");
+    // Visual mode is one pane; the side preview belongs to raw mode.
+    expect(screen.queryByLabelText("Preview")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
     type("# Heading\n\n**bold**");
     expect(await screen.findByRole("heading", { name: "Heading" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Unsaved changes");
+  });
+
+  it("sends toolbar buttons to the editor", async () => {
+    stubApi([work], (call) => (call.method === "GET" && call.path === docPath ? original : undefined));
+    render(<App auth={auth} />);
+    await screen.findByLabelText("Document text");
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toBe("bold!");
+  });
+
+  it("switches between visual and raw without losing the text", async () => {
+    stubApi([work], (call) => (call.method === "GET" && call.path === docPath ? original : undefined));
+    autosave.ms = 100000;
+    render(<App auth={auth} />);
+    await screen.findByLabelText("Document text");
+    expect(screen.getByRole("button", { name: "Visual" }).getAttribute("aria-pressed")).toBe("true");
+    type("kept");
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
+    expect(screen.getByRole("button", { name: "Raw" }).getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toBe("kept");
+    fireEvent.click(screen.getByRole("button", { name: "Visual" }));
+    expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toBe("kept");
   });
 
   it("puts merged text into the editor when nothing was typed since", async () => {
