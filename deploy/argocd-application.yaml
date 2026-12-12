@@ -1,0 +1,40 @@
+# Argo CD Application for Split Brain. Apply it to the namespace Argo CD runs
+# in (`openshift-gitops` for the OpenShift GitOps operator):
+#
+#   oc apply -f deploy/argocd-application.yaml
+#
+# The values below are placeholders. Argo CD cannot read the git-ignored
+# deploy/values.local.yaml, so set your own host suffix, Keycloak address and
+# other settings in `valuesObject` in your copy, or keep a private copy of this
+# file outside the repository.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: split-brain
+  namespace: openshift-gitops
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/glroland/split-brain.git
+    targetRevision: main
+    path: deploy/helm/split-brain
+    helm:
+      releaseName: split-brain
+      valuesObject:
+        route:
+          hostSuffix: .apps.example.com
+        keycloak:
+          url: https://keycloak.example.com
+          realm: split-brain
+        # image:
+        #   pullSecrets:
+        #     - name: split-brain-pull
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: split-brain
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
