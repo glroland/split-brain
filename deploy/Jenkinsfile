@@ -2,8 +2,8 @@
 //
 // Point the Jenkins job at this file (Script Path: deploy/Jenkinsfile). Set the
 // REGISTRY environment variable (Manage Jenkins > System > Global properties >
-// Environment variables) to the registry host, and create a "username with
-// password" credential for the registry whose ID matches REGISTRY_CREDENTIALS.
+// Environment variables) to the registry host. The push logs in with the
+// existing "username with password" credential whose ID is quay.
 // The repository is public, so the real host is not committed.
 //
 // Each image is pushed as api, web and mcp, tagged with the Jenkins build number.
@@ -20,7 +20,7 @@ pipeline
 
    environment
    {
-      REGISTRY_CREDENTIALS = 'split-brain-registry'
+      REGISTRY_CREDENTIALS = 'quay'
       PROJECT = 'split-brain'
       ENGINE = 'docker'
    }
@@ -83,8 +83,7 @@ pipeline
                {
                   for (image in ['api', 'web', 'mcp'])
                   {
-                     def ref = "${env.REGISTRY}/${env.PROJECT}/${image}"
-                     sh "docker push ${ref}:${env.IMAGE_TAG}"
+                     sh "docker push ${env.REGISTRY}/${env.PROJECT}/${image}:${env.IMAGE_TAG}"
                   }
                }
             }
