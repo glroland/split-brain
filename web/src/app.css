@@ -1,75 +1,374 @@
+/* --- Theme tokens ------------------------------------------------------ */
+/* Colours come from these custom properties; add or reuse a token rather
+   than hardcoding a hex value in a rule. Dark is the default. `data-theme`
+   on <html> (set by theme.ts, toggled from the header) swaps the palette.
+   --domain and --on-domain are set per domain by Shell.tsx and colour the
+   header band. */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  --bg: #0b0f17;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --border: #263247;
+  --border-strong: #35435c;
+  --text: #e6edf7;
+  --text-muted: #8fa3bf;
+  --accent: #3b82f6;
+  --accent-hover: #5b9bff;
+  --accent-text: #7cb4ff;
+  --on-accent: #ffffff;
+  --accent-disabled: #2a3b57;
+  --selected: #1c2e4a;
+  --danger: #f87171;
+  --danger-surface: #2a1517;
+  --danger-border: #5c2326;
+  --warn-surface: #2e2711;
+  --warn-border: #6b5a1a;
+  --add: rgba(52, 211, 153, 0.18);
+  --del: rgba(248, 113, 113, 0.2);
+  --hover: rgba(255, 255, 255, 0.06);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --radius: 8px;
   --domain: #888888;
-  --on-domain: #ffffff;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --surface-2: #f1f5fa;
+  --border: #dce6f2;
+  --border-strong: #c3d4e8;
+  --text: #14284a;
+  --text-muted: #5a7399;
+  --accent: #1d4e8c;
+  --accent-hover: #2661b0;
+  --accent-text: #1d4e8c;
+  --accent-disabled: #9fb6d6;
+  --selected: #e3edfb;
+  --danger: #b91c1c;
+  --danger-surface: #fdf3f3;
+  --danger-border: #f3c7c7;
+  --warn-surface: #fff8e1;
+  --warn-border: #f0d98a;
+  --add: rgba(22, 163, 74, 0.16);
+  --del: rgba(220, 38, 38, 0.15);
+  --hover: rgba(20, 40, 74, 0.06);
+  --shadow: rgba(20, 40, 74, 0.18);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
+
+a {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: 1.6rem;
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  font-size: 1.2rem;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- Header band ------------------------------------------------------- */
+/* Follows the theme like the rest of the page. The domain colour shows as a
+   stripe along the top and a dot beside the domain picker, never as the
+   whole band. */
 
 .band {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
-  padding: 0.5rem 1rem;
-  background: var(--domain);
-  color: var(--on-domain);
+  padding: 0.55rem 1.25rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+  border-top: 3px solid var(--domain);
+  box-shadow: 0 1px 12px var(--shadow);
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 .band .spacer {
   flex: 1;
 }
 
-main {
-  max-width: 60rem;
-  margin: 1.5rem auto;
-  padding: 0 1rem;
+.brand {
+  display: inline-flex;
+  color: var(--text);
 }
 
-button,
-select {
-  font: inherit;
-  min-height: 2.25rem;
+.brand:hover {
+  text-decoration: none;
 }
 
-.band a {
-  color: inherit;
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.logo-text {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.logo-text span {
+  margin-left: 0.2em;
+  background: linear-gradient(135deg, #8b5cf6, #3b82f6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.domain-name {
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--accent-text);
+  font-size: 0.85rem;
+}
+
+.who {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--text-muted);
 }
 
 .main-nav {
   display: flex;
-  gap: 0.75rem;
+  gap: 0.25rem;
+  margin-left: 0.5rem;
 }
+
+.main-nav a {
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.main-nav a:hover {
+  background: var(--hover);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.main-nav a.current {
+  background: var(--selected);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* The domain picker carries the domain's colour as a dot. */
+.band select[aria-label="Domain"] {
+  border-left: 0.6rem solid var(--domain);
+  font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .sidebar-toggle {
+    display: none;
+  }
+  .who {
+    display: none;
+  }
+}
+
+main {
+  max-width: 62rem;
+  margin: 1.75rem auto;
+  padding: 0 1.25rem;
+}
+
+/* --- Controls ---------------------------------------------------------- */
+
+button,
+select,
+input,
+textarea {
+  font: inherit;
+}
+
+button,
+select {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+button:hover:not(:disabled),
+select:hover {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A form's submit button is the primary action. */
+button[type="submit"],
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button[type="submit"]:hover:not(:disabled),
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.icon-button {
+  width: 2.25rem;
+  padding: 0;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+textarea {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+label {
+  display: block;
+  margin: 0.6rem 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+label input {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  min-height: 2.25rem;
+  margin-top: 0.25rem;
+  color: var(--text);
+}
+
+/* --- Content ----------------------------------------------------------- */
 
 .crumbs,
 .meta {
-  color: GrayText;
+  color: var(--text-muted);
   font-size: 0.9rem;
 }
 
-.entries {
+.entries,
+.groups {
   list-style: none;
   padding: 0;
+  margin: 0.75rem 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
 }
 
-.entries li {
-  padding: 0.5rem 0;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+.entries li,
+.group {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.12s ease;
+}
+
+.entries li:last-child,
+.group:last-child {
+  border-bottom: 0;
+}
+
+.entries li:hover {
+  background: var(--hover);
 }
 
 .badge {
   margin-left: 0.5rem;
-  padding: 0 0.4rem;
-  border-radius: 0.25rem;
-  border: 1px solid currentColor;
-  font-size: 0.8rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .problem {
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .tags {
@@ -80,46 +379,55 @@ select {
 }
 
 .tag {
-  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-  border-radius: 1rem;
-  padding: 0.1rem 0.25rem 0.1rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 0.1rem 0.25rem 0.1rem 0.7rem;
+  background: var(--surface-2);
+  font-size: 0.88rem;
 }
 
 .tag button {
   border: 0;
   background: none;
-  cursor: pointer;
   min-height: 0;
-  color: inherit;
+  padding: 0 0.4rem;
+  color: var(--text-muted);
+}
+
+.tag button:hover:not(:disabled) {
+  background: none;
+  color: var(--danger);
 }
 
 .actions {
   display: flex;
-  gap: 1rem;
-}
-
-label {
-  display: block;
-  margin: 0.5rem 0;
-}
-
-label input {
-  display: block;
-  width: 100%;
-  max-width: 30rem;
-  box-sizing: border-box;
-  font: inherit;
-  min-height: 2.25rem;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .markdown {
   overflow-wrap: anywhere;
+  line-height: 1.7;
 }
 
 .markdown pre {
   overflow-x: auto;
-  padding: 0.75rem;
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.markdown blockquote {
+  margin: 1rem 0;
+  padding-left: 1rem;
+  border-left: 4px solid var(--accent);
+  color: var(--text-muted);
 }
 
 .markdown table {
@@ -130,14 +438,21 @@ label input {
 
 .markdown th,
 .markdown td {
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  padding: 0.3rem 0.7rem;
 }
+
+.markdown th {
+  background: var(--surface-2);
+}
+
+/* --- Editor ------------------------------------------------------------ */
 
 .edit .toolbar {
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .panes {
@@ -147,14 +462,41 @@ label input {
 }
 
 .editor {
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
   min-height: 24rem;
+}
+
+.editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .editor .cm-editor {
   height: 100%;
   min-height: 24rem;
   font-size: 1rem;
+  background: transparent;
+  color: var(--text);
+}
+
+.editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.editor .cm-cursor {
+  border-left-color: var(--text);
+}
+
+.editor .cm-activeLine {
+  background: var(--hover);
+}
+
+.editor .cm-selectionBackground,
+.editor .cm-focused .cm-selectionBackground {
+  background: color-mix(in srgb, var(--accent) 35%, transparent) !important;
 }
 
 /* Visual mode is one pane and reads like the finished page. */
@@ -167,9 +509,26 @@ label input {
   display: inline-flex;
 }
 
+.modes button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+
+.modes button:first-child {
+  border-radius: 6px 0 0 6px;
+  margin-left: 0;
+}
+
+.modes button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
 .modes button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
-  text-decoration: underline;
+  position: relative;
 }
 
 .format {
@@ -178,13 +537,34 @@ label input {
   gap: 0.25rem;
   align-items: center;
   margin-bottom: 0.5rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.format button {
+  min-height: 2rem;
+  min-width: 2rem;
+  padding: 0.2rem 0.5rem;
+  border-color: transparent;
+  background: none;
+}
+
+.format button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-strong);
 }
 
 .format .sep {
   width: 1px;
   align-self: stretch;
   margin: 0 0.25rem;
-  background: color-mix(in srgb, currentColor 30%, transparent);
+  background: var(--border-strong);
+}
+
+.editor[data-mode="visual"] .cm-scroller {
+  font-family: inherit;
 }
 
 .editor[data-mode="visual"] .cm-content {
@@ -193,8 +573,8 @@ label input {
   padding: 1rem 1.25rem;
 }
 
-.editor[data-mode="visual"] .sb-h1 { font-size: 2em; font-weight: 700; line-height: 1.3; padding-bottom: 0.2em; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
-.editor[data-mode="visual"] .sb-h2 { font-size: 1.55em; font-weight: 700; line-height: 1.3; padding-bottom: 0.15em; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.editor[data-mode="visual"] .sb-h1 { font-size: 2em; font-weight: 700; line-height: 1.3; padding-bottom: 0.2em; border-bottom: 1px solid var(--border-strong); }
+.editor[data-mode="visual"] .sb-h2 { font-size: 1.55em; font-weight: 700; line-height: 1.3; padding-bottom: 0.15em; border-bottom: 1px solid var(--border); }
 .editor[data-mode="visual"] .sb-h3 { font-size: 1.25em; font-weight: 700; }
 .editor[data-mode="visual"] .sb-h4,
 .editor[data-mode="visual"] .sb-h5,
@@ -206,22 +586,22 @@ label input {
   font-size: 0.9em;
   padding: 0.1em 0.35em;
   border-radius: 4px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  background: var(--surface-2);
 }
 .editor[data-mode="visual"] .sb-codeblock {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.9em;
   padding-left: 0.9rem;
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: var(--surface-2);
 }
-.editor[data-mode="visual"] .sb-link { color: #2563eb; text-decoration: underline; }
+.editor[data-mode="visual"] .sb-link { color: var(--accent-text); text-decoration: underline; }
 .editor[data-mode="visual"] .sb-quote {
-  border-left: 4px solid color-mix(in srgb, #2563eb 55%, transparent);
+  border-left: 4px solid var(--accent);
   padding-left: 0.9rem;
   font-style: italic;
   opacity: 0.85;
 }
-.editor[data-mode="visual"] .sb-hr { border-bottom: 2px solid color-mix(in srgb, currentColor 30%, transparent); }
+.editor[data-mode="visual"] .sb-hr { border-bottom: 2px solid var(--border-strong); }
 .editor[data-mode="visual"] .sb-bullet { display: inline-block; width: 1em; font-weight: 700; }
 .editor[data-mode="visual"] .sb-check { margin: 0 0.4em 0 0; vertical-align: middle; width: 1em; height: 1em; cursor: pointer; }
 .editor[data-mode="visual"] .sb-done { text-decoration: line-through; opacity: 0.6; }
@@ -230,18 +610,19 @@ label input {
   padding: 0 0.5em;
   border-radius: 999px;
   font-size: 0.9em;
-  background: color-mix(in srgb, #2563eb 15%, transparent);
+  background: var(--selected);
 }
 .editor[data-mode="visual"] .sb-table { overflow-x: auto; margin: 0.5rem 0; cursor: text; }
 .editor[data-mode="visual"] .sb-table table { border-collapse: collapse; min-width: 50%; }
 .editor[data-mode="visual"] .sb-table th,
 .editor[data-mode="visual"] .sb-table td {
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border: 1px solid var(--border-strong);
   padding: 0.3rem 0.7rem;
   text-align: left;
 }
-.editor[data-mode="visual"] .sb-table th { background: color-mix(in srgb, currentColor 10%, transparent); }
-.editor[data-mode="visual"] .sb-table tbody tr:nth-child(even) { background: color-mix(in srgb, currentColor 4%, transparent); }
+.editor[data-mode="visual"] .sb-table th { background: var(--surface-2); }
+.editor[data-mode="visual"] .sb-table tbody tr:nth-child(even) { background: var(--hover); }
+
 
 .preview {
   overflow: auto;
@@ -271,8 +652,10 @@ label input {
 }
 
 .notice {
-  background: color-mix(in srgb, #facc15 25%, transparent);
-  padding: 0.5rem;
+  background: var(--warn-surface);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.85rem;
 }
 
 .conflict .two {
@@ -281,7 +664,17 @@ label input {
   gap: 1rem;
 }
 
+/* Beside the tree, content starts at the tree rather than floating centred. */
+.workspace > main {
+  margin: 1.75rem 0;
+  padding: 0 2rem;
+  max-width: 64rem;
+}
+
 @media (max-width: 800px) {
+  .workspace > main {
+    padding: 0 1rem;
+  }
   .conflict .two {
     grid-template-columns: 1fr;
   }
@@ -290,37 +683,30 @@ label input {
 .conflict pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  padding: 0.5rem;
-}
-
-.diff .add {
-  background: color-mix(in srgb, #16a34a 25%, transparent);
-}
-
-.diff .del {
-  background: color-mix(in srgb, #dc2626 25%, transparent);
-}
-
-.groups {
-  list-style: none;
-  padding: 0;
-}
-
-.group {
-  padding: 0.75rem 0;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.6rem 0.85rem;
 }
 
 .diff {
   overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+.diff .add {
+  background: var(--add);
+}
+
+.diff .del {
+  background: var(--del);
+}
+
 .diff .hunk {
-  color: GrayText;
+  color: var(--text-muted);
 }
 
 .filters {
@@ -330,36 +716,54 @@ label input {
 }
 
 .tag.selected {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  background: var(--selected);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 button.tag {
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 0.1rem 0.6rem;
+  min-height: 0;
+  padding: 0.1rem 0.7rem;
 }
 
 .snippet {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
+  color: var(--text-muted);
 }
 
 .danger {
-  border: 2px solid #b91c1c;
-  padding: 0.75rem;
-  margin: 0.5rem 0;
+  border: 1px solid var(--danger-border);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-surface);
+  padding: 0.85rem 1rem;
+  margin: 0.75rem 0;
 }
 
 .subnav {
   display: flex;
-  gap: 1rem;
-  margin: 0.5rem 0 1rem;
+  gap: 0.25rem;
+  margin: 0.5rem 0 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.subnav a {
+  padding: 0.5rem 0.9rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+}
+
+.subnav a:hover {
+  color: var(--text);
+  text-decoration: none;
 }
 
 .subnav .current {
-  font-weight: bold;
-  text-decoration: none;
+  color: var(--accent-text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
 }
 
 .table {
@@ -372,9 +776,17 @@ button.tag {
 .table th,
 .table td {
   text-align: left;
-  padding: 0.25rem 0.75rem 0.25rem 0;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding: 0.5rem 1rem 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--border);
   vertical-align: top;
+}
+
+.table th {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .swatch {
@@ -383,20 +795,36 @@ button.tag {
   height: 1rem;
   border-radius: 0.25rem;
   vertical-align: middle;
+  border: 1px solid var(--border-strong);
 }
+
+/* --- Workspace and folder tree ---------------------------------------- */
 
 /* An open domain: the folder tree beside the screen. */
 .workspace {
   display: grid;
   grid-template-columns: 18rem minmax(0, 1fr);
   align-items: start;
+  transition: grid-template-columns 0.2s ease;
+}
+
+@media (min-width: 801px) {
+  .workspace[data-collapsed="true"] {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+  .workspace[data-collapsed="true"] .side {
+    overflow: hidden;
+    padding: 0;
+    border-right: 0;
+    visibility: hidden;
+  }
 }
 
 .side {
   align-self: stretch;
-  box-sizing: border-box;
-  padding: 0.5rem;
-  border-right: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  padding: 0.75rem;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
 }
 
 .menu-toggle {
@@ -421,23 +849,29 @@ button.tag {
 .tree .row {
   display: flex;
   align-items: center;
-  min-height: 2.25rem;
-  border-radius: 0.25rem;
-  border: 2px solid transparent;
+  min-height: 2.1rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: background-color 0.12s ease;
+}
+
+.tree .row:hover {
+  background: var(--hover);
 }
 
 .tree li:focus-visible > .row {
-  outline: 2px solid currentColor;
+  outline: 2px solid var(--accent);
 }
 
 .tree .row.current {
-  background: color-mix(in srgb, var(--domain) 25%, transparent);
+  background: var(--selected);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
 .tree .row.drop {
-  border: 2px dashed var(--domain);
-  background: color-mix(in srgb, var(--domain) 20%, transparent);
+  border: 1px dashed var(--accent);
+  background: var(--selected);
 }
 
 .tree .name {
@@ -447,27 +881,36 @@ button.tag {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: inherit;
+  padding: 0.3rem 0;
+}
+
+.tree a.name:hover {
   text-decoration: none;
-  padding: 0.35rem 0;
+}
+
+.tree .twist,
+.tree .row-action {
+  flex: none;
+  min-height: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  padding: 0.2rem 0;
 }
 
 .tree .twist {
-  flex: none;
   width: 2rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
 }
 
 .tree .row-action {
-  flex: none;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
+  padding: 0.2rem 0.5rem;
   opacity: 0;
+}
+
+.tree .twist:hover:not(:disabled),
+.tree .row-action:hover:not(:disabled) {
+  background: none;
+  color: var(--accent-text);
 }
 
 .tree .row:hover .row-action,
@@ -484,7 +927,7 @@ button.tag {
 
 .tree .note {
   padding: 0.25rem 0 0.25rem 2rem;
-  color: GrayText;
+  color: var(--text-muted);
   font-size: 0.9rem;
 }
 
@@ -504,13 +947,18 @@ button.tag {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.25rem;
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
 }
 
 .report {
   margin-bottom: 0.5rem;
-  padding: 0.5rem;
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
   overflow-wrap: anywhere;
 }
 
@@ -521,7 +969,7 @@ button.tag {
 .tree-nav {
   position: sticky;
   top: 0;
-  max-height: calc(100vh - 1rem);
+  max-height: 100vh;
   overflow: auto;
   min-height: 6rem;
 }
@@ -542,7 +990,7 @@ button.tag {
   .side {
     display: none;
     border-right: 0;
-    border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   .workspace[data-menu="true"] .side {
     display: block;
@@ -554,6 +1002,7 @@ button.tag {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .shell > .workspace {

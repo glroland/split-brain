@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { auth, emptyFolder, home, stubApi, work } from "./testing";
@@ -27,7 +27,7 @@ describe("App", () => {
     render(<App auth={auth} />);
     await screen.findByText("This folder has no documents.");
     fireEvent.change(screen.getByLabelText("Domain"), { target: { value: home.id } });
-    await screen.findByText("Personal", { selector: "strong" });
+    await waitFor(() => expect((screen.getByLabelText("Domain") as HTMLSelectElement).value).toBe(home.id));
     expect(calls.some((call) => call.path === `/domains/${home.id}/folders`)).toBe(true);
   });
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { readableOn } from "./colour";
 import { DomainContext, TreeContext, useDomain, useSession } from "./context";
 import { Link } from "./Link";
+import { Logo } from "./Logo";
 import { match, navigate, useLocation } from "./router";
 import { Browse } from "./screens/Browse";
 import { DocumentView } from "./screens/DocumentView";
@@ -11,11 +12,18 @@ import { History } from "./screens/History";
 import { Search } from "./screens/Search";
 import { System } from "./screens/System";
 import { Trash } from "./screens/Trash";
+import { applyTheme, getTheme, type Theme } from "./theme";
 import { Tree } from "./Tree";
 
 export function Shell() {
   const { me, signOut } = useSession();
   const { path } = useLocation();
+  const [theme, setTheme] = useState<Theme>(getTheme);
+  const [collapsed, setCollapsed] = useState(() => stored("split-brain-sidebar") === "closed");
+  const toggleSidebar = () => {
+    setCollapsed(!collapsed);
+    store("split-brain-sidebar", collapsed ? "open" : "closed");
+  };
   const route = match("/d/:domain/*rest", path) ?? match("/d/:domain", path);
   const domain = me.domains.find((d) => d.id === route?.domain) ?? null;
   const first = me.domains[0];
@@ -33,12 +41,34 @@ export function Shell() {
   const style = shown
     ? ({ "--domain": shown.colour, "--on-domain": readableOn(shown.colour) } as React.CSSProperties)
     : undefined;
+  const sections = ["search", "trash", "admin"];
+  const here = (section: string) => {
+    const prefix = `/d/${shown?.id}`;
+    const named = sections.find((name) => path.startsWith(`${prefix}/${name}`));
+    // Browse also covers the domain root and the document screens.
+    return (section === "browse" ? !named : named === section) ? "current" : undefined;
+  };
   const base = shown ? `/d/${shown.id}` : "";
 
   return (
     <div className="shell" style={style}>
       <header className="band">
-        <strong className="domain-name">{shown ? shown.name : system ? "Split Brain: system" : "Split Brain"}</strong>
+        {domain && !system && (
+          <button
+            type="button"
+            className="icon-button sidebar-toggle"
+            aria-label={collapsed ? "Show folder tree" : "Hide folder tree"}
+            aria-expanded={!collapsed}
+            aria-controls="side"
+            onClick={toggleSidebar}
+          >
+            ☰
+          </button>
+        )}
+        <Link to="/" className="brand" aria-label="Split Brain home">
+          <Logo />
+        </Link>
+        {system && <span className="domain-name">System</span>}
         {me.domains.length > 0 && (
           <select aria-label="Domain" value={shown?.id ?? ""} onChange={(event) => navigate(`/d/${event.target.value}`)}>
             {!shown && <option value="">Choose a domain</option>}
@@ -52,16 +82,28 @@ export function Shell() {
         <nav aria-label="Main" className="main-nav">
           {shown && (
             <>
-              <Link to={`${base}/browse`}>Browse</Link>
-              <Link to={`${base}/search`}>Search</Link>
-              <Link to={`${base}/trash`}>Trash</Link>
-              {shown.role === "admin" && <Link to={`${base}/admin`}>Admin</Link>}
+              <Link to={`${base}/browse`} className={here("browse")}>Browse</Link>
+              <Link to={`${base}/search`} className={here("search")}>Search</Link>
+              <Link to={`${base}/trash`} className={here("trash")}>Trash</Link>
+              {shown.role === "admin" && <Link to={`${base}/admin`} className={here("admin")}>Admin</Link>}
             </>
           )}
-          {me.system_admin && <Link to="/system">System</Link>}
+          {me.system_admin && <Link to="/system" className={system ? "current" : undefined}>System</Link>}
         </nav>
         <span className="spacer" />
-        <span className="who">{me.email ?? me.actor}</span>
+        <span className="who" title={me.email ?? me.actor}>{me.email ?? me.actor}</span>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          onClick={() => {
+            const next = theme === "dark" ? "light" : "dark";
+            applyTheme(next);
+            setTheme(next);
+          }}
+        >
+          {theme === "dark" ? "☀" : "☾"}
+        </button>
         <button type="button" onClick={signOut}>
           Sign out
         </button>
@@ -72,7 +114,7 @@ export function Shell() {
         </main>
       ) : domain ? (
         <DomainContext.Provider value={domain}>
-          <Workspace path={path} />
+          <Workspace path={path} collapsed={collapsed} />
         </DomainContext.Provider>
       ) : (
         <main>
@@ -87,8 +129,24 @@ export function Shell() {
   );
 }
 
+function stored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // A display preference only; it just will not persist.
+  }
+}
+
 /** An open domain: the folder tree beside the screen. */
-function Workspace({ path }: { path: string }) {
+function Workspace({ path, collapsed }: { path: string; collapsed: boolean }) {
   const domain = useDomain();
   const [stamp, setStamp] = useState(0);
   const [revealed, setRevealed] = useState<{ folder: string; n: number } | null>(null);
@@ -106,7 +164,7 @@ function Workspace({ path }: { path: string }) {
 
   return (
     <TreeContext.Provider value={sync}>
-      <div className="workspace" data-menu={menu}>
+      <div className="workspace" data-menu={menu} data-collapsed={collapsed}>
         <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="side" onClick={() => setMenu(!menu)}>
           Documents
         </button>
