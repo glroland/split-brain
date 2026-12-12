@@ -45,23 +45,23 @@ wait_for() {
     done
 }
 
-for image in split-brain-api split-brain-web split-brain-mcp; do
+for image in api web mcp; do
     platform=$($engine image inspect -f '{{.Os}}/{{.Architecture}}' "$image:$version")
     [[ $platform == linux/amd64 ]] || fail "$image is $platform"
 done
 
 # The data directory is a volume in a deployment. Nothing here talks to
 # Keycloak, so its address only has to be well formed.
-start $api split-brain-api --tmpfs /var/lib/split-brain:rw,mode=1777 \
+start $api api --tmpfs /var/lib/split-brain:rw,mode=1777 \
     -e SPLIT_BRAIN_DATA_DIR=/var/lib/split-brain \
     -e SPLIT_BRAIN_KEYCLOAK_URL=https://keycloak.invalid \
     -e SPLIT_BRAIN_KEYCLOAK_REALM=split-brain \
     -e SPLIT_BRAIN_TLS_CERT=/etc/split-brain/tls/tls.crt \
     -e SPLIT_BRAIN_TLS_KEY=/etc/split-brain/tls/tls.key
-start $web split-brain-web --tmpfs /tmp -e SPLIT_BRAIN_CERT_CHECK_SECONDS=1
+start $web web --tmpfs /tmp -e SPLIT_BRAIN_CERT_CHECK_SECONDS=1
 # The MCP server only needs a well formed address for the API to start; the
 # image's own default for where it listens is the port the others use.
-start $mcp split-brain-mcp \
+start $mcp mcp \
     -e SPLIT_BRAIN_MCP_API_URL=https://api.invalid:8443 \
     -e SPLIT_BRAIN_TLS_CERT=/etc/split-brain/tls/tls.crt \
     -e SPLIT_BRAIN_TLS_KEY=/etc/split-brain/tls/tls.key

@@ -22,7 +22,7 @@ expect 'runAsUser' 0
 expect 'path: /api$' 1
 expect 'path: /mcp$' 1
 expect 'kind: Deployment' 3
-expect 'image: "registry.example.com/split-brain/split-brain-mcp:' 1
+expect 'image: "registry.example.com/split-brain/mcp:' 1
 expect 'inject-cabundle' 1
 expect 'SPLIT_BRAIN_MCP_ALLOWED_HOSTS' 1
 expect 'value: "split-brain.example.com"' 1

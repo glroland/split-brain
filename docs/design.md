@@ -353,7 +353,7 @@ Two things enforce this. The API refuses what the caller's role does not allow, 
 - **Arguments cannot change the route.** Domain and document IDs must be UUIDs, and section paths may not hold empty, `.` or `..` parts, so no argument can steer a call to another route.
 - **Not built yet:** per-user and per-agent limits on size and rate (F49).
 - **Settings:** `SPLIT_BRAIN_MCP_API_URL` (the API's address, `https://` unless `SPLIT_BRAIN_INSECURE_HTTP=true`), `SPLIT_BRAIN_MCP_LISTEN` (default `127.0.0.1:8445`), `SPLIT_BRAIN_MCP_API_CA_FILE`, `SPLIT_BRAIN_MCP_ALLOWED_HOSTS` (the `Host` values accepted, loopback by default, to be set to the route's host name when deployed), and `SPLIT_BRAIN_TLS_CERT` and `SPLIT_BRAIN_TLS_KEY` as for the API. The certificate is read once at start; reloading it, as the API does, is not built.
-- **Deployment:** the image is `split-brain-mcp` and the chart runs it as its own deployment behind its own route (see Repository, build and deployment). It is built from the repository root, because the manifest names the API crate as a development dependency. It reads its certificate once at start, so a replaced certificate needs a restart of its pods.
+- **Deployment:** the image is `mcp` and the chart runs it as its own deployment behind its own route (see Repository, build and deployment). It is built from the repository root, because the manifest names the API crate as a development dependency. It reads its certificate once at start, so a replaced certificate needs a restart of its pods.
 
 ## Chat (step 9)
 
@@ -487,7 +487,7 @@ deploy/helm/split-brain/
 Makefile                  build, test, release, deploy
 ```
 
-Container images are `split-brain-api`, `split-brain-web` and `split-brain-mcp`. Rust crates, the Helm chart and Kubernetes resources use the same prefix.
+Container images are `api`, `web` and `mcp`, named by the registry project that holds them. Rust crates, the Helm chart and Kubernetes resources use the `split-brain` prefix.
 
 Each module has its own Makefile, and the root one calls them. `make release` tags the version, pushes container images and packages the Helm chart.
 

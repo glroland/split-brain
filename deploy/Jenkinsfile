@@ -5,8 +5,8 @@
 // password" credential for the registry whose ID matches REGISTRY_CREDENTIALS.
 // The repository is public, so none of these are committed.
 //
-// Each image is pushed as <version>, from the VERSION file (the tag the Helm
-// chart installs), and as <version>-<build number>, which is never reused.
+// Each image is pushed as api, web and mcp, tagged with the Jenkins build number.
+// Deploy with image.tag set to that number.
 pipeline
 {
    agent any
@@ -48,8 +48,7 @@ pipeline
                {
                   error 'Set the REGISTRY parameter to the real registry host'
                }
-               env.VERSION = readFile('VERSION').trim()
-               env.IMAGE_TAG = "${env.VERSION}-${env.BUILD_NUMBER}"
+               env.IMAGE_TAG = env.BUILD_NUMBER
             }
          }
       }
@@ -58,7 +57,7 @@ pipeline
       {
          steps
          {
-            sh 'make -C api image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT'
+            sh 'make -C api image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT TAG=$IMAGE_TAG'
          }
       }
 
@@ -66,7 +65,7 @@ pipeline
       {
          steps
          {
-            sh 'make -C web image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT'
+            sh 'make -C web image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT TAG=$IMAGE_TAG'
          }
       }
 
@@ -74,7 +73,7 @@ pipeline
       {
          steps
          {
-            sh 'make -C mcp image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT'
+            sh 'make -C mcp image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT TAG=$IMAGE_TAG'
          }
       }
 
@@ -86,11 +85,9 @@ pipeline
             {
                docker.withRegistry("https://${params.REGISTRY}/", env.REGISTRY_CREDENTIALS)
                {
-                  for (image in ['split-brain-api', 'split-brain-web', 'split-brain-mcp'])
+                  for (image in ['api', 'web', 'mcp'])
                   {
                      def ref = "${params.REGISTRY}/${params.PROJECT}/${image}"
-                     sh "docker tag ${ref}:${env.VERSION} ${ref}:${env.IMAGE_TAG}"
-                     sh "docker push ${ref}:${env.VERSION}"
                      sh "docker push ${ref}:${env.IMAGE_TAG}"
                   }
                }
@@ -105,9 +102,9 @@ pipeline
       {
          // Free the agent's disk; the images now live in the registry.
          sh '''
-                 for image in split-brain-api split-brain-web split-brain-mcp
+                 for image in api web mcp
                  do
-                     docker rmi "$REGISTRY/$PROJECT/$image:$VERSION" "$REGISTRY/$PROJECT/$image:$IMAGE_TAG" "$image:$VERSION" || true
+                     docker rmi "$REGISTRY/$PROJECT/$image:$IMAGE_TAG" "$image:$IMAGE_TAG" || true
                  done
              '''
       }
