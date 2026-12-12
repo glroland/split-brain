@@ -7,6 +7,8 @@ pub mod docs;
 pub mod document;
 mod document_routes;
 pub mod error;
+pub mod index;
+pub mod markdown;
 pub mod policy;
 pub mod repo;
 pub mod routes;

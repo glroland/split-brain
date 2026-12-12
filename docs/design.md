@@ -75,8 +75,8 @@ Links are ordinary relative markdown links, so they work in any viewer. When a d
 - **Domain IDs and names:** the ID is a UUID. Names are unique among domains that are not archived, ignoring case. The colour is a hex value, taken from a fixed palette when a domain is created and changeable later.
 - **Creating a domain (step 2)** makes its directory and `state.db`. Step 3 adds the git repository, creating it for any domain that lacks one.
 - **Archived domain:** read-only, left out of search and hidden from the domain list, until a system admin restores it. A system admin sees every domain, archived or not, through `GET /domains?scope=all`, which returns id, name, colour and archived flag and no content. Everyone else sees only their own, and an unknown domain looks the same as one they cannot access.
-- **Version tag:** the git blob ID of the document's file, sent as the `ETag` and returned in `If-Match`. It changes with every edit and not with a move, and it names a version that can be read back from history.
-- **Documents index (step 3):** `index.db` holds one row per document (ID, path, title, type, status, dates, version tag) for lookup and folder listing. It is rebuilt from the repository at startup whenever it does not match the repository's latest commit. Step 4 adds full-text search and links to it.
+- **Version tag:** the git blob ID of the document's file, sent as the `ETag` and returned in `If-Match`. It changes with every edit, and with a move only when links in the moved document had to be rewritten. It names a version that can be read back from history.
+- **Documents index (step 3):** `index.db` holds one row per document (ID, path, title, type, status, dates, version tag) for lookup and folder listing. It is rebuilt from the repository at startup whenever it does not match the repository's latest commit. Step 4 adds tags, links and a full-text table (SQLite FTS5, with stemming) to it; the index forgets its latest commit when it is upgraded, so it is refilled from the repository at the next start.
 - **Change log (step 3):** `state.db` records every commit (sequence number, time, actor, calling app, document ID, kind, title, reason, commit ID). On startup, commits missing from it are added.
 - **Document format version:** kept in `state.db`, currently 1. A domain with a newer format is refused at startup.
 - **Upgrades:** each database records its schema version (SQLite `user_version`) and each domain its document format version. The API migrates them at startup, after taking a backup. The migration runner exists from step 2, so the first databases never need a special upgrade.
@@ -110,6 +110,15 @@ sha256: 9b74c9...
 - The companion keeps the full file name, so `floorplan.jpg` and `floorplan.png` do not collide.
 - Small text files such as JSON are committed to git directly, with a companion file.
 - Large files keep their current version at the normal path, excluded from git. Older versions are kept in `blobs/`, named by checksum, and the committed companion records which one each revision used.
+
+### Sections, links and tags (step 4)
+
+- **Sections:** only ATX headings (`## Title`) count, and fenced code is skipped. A section runs from its heading to the next heading of the same or a higher level, so it includes its subsections. It is addressed by the headings above it, joined by `/`, such as `Plan/Steps`. A `/` inside a heading becomes `-`, and the second and later headings with the same name under one parent get `[2]`, `[3]` and so on. Text before the first heading is not a section.
+- **Replacing a section** swaps its text, heading line included, and goes through the same version tag and merge as a whole-document save. Empty text removes the section.
+- **Links:** a link is `[text](target)` with a relative target that resolves to a `.md` file inside the domain. Absolute paths, URLs, images, bare `#fragments`, and anything in fenced code or inline code are ignored. Targets are decoded from `%20` style escapes, and a `#fragment` or `?query` is kept as written. Links are stored by the path they point at, so a link to a document that does not exist yet starts working when it is created.
+- **Rewriting on move:** the same commit rewrites the links to the moved document in every document that has them, and the moved document's own relative links so they still reach the same places. Only the link targets that must change are touched. Each rewritten document counts as edited by the person who moved it, and the response reports `links_rewritten`.
+- **Search:** `q` words are matched as plain words (every word must match, with no search syntax), and results are ranked by relevance. Without `q`, results are newest first. Filters: `tag` (repeatable) with `match=any|all`, `type`, `status`, `updated_after` (inclusive) and `updated_before` (exclusive). Results carry a short snippet and are paged by `cursor`. Search and the tag list refuse an archived domain with status 409.
+- **Tags:** `PATCH …/tags` takes `{add, remove, reason}` and applies to the current version, so no version tag is needed. A change that alters nothing makes no commit.
 
 ### Automatic merge (phase 1a)
 

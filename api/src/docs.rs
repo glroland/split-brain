@@ -19,25 +19,10 @@ use crate::{
     db::Db,
     document::{self, Document, FORMAT_VERSION, Header},
     error::ApiError,
+    index::{self, Summary},
+    markdown,
     repo::{self, Change},
 };
-
-pub fn index_migrations() -> Vec<&'static str> {
-    vec![
-        "CREATE TABLE documents (
-             id TEXT PRIMARY KEY,
-             path TEXT NOT NULL UNIQUE,
-             title TEXT NOT NULL,
-             type TEXT NOT NULL,
-             status TEXT,
-             created TEXT NOT NULL,
-             updated TEXT NOT NULL,
-             updated_by TEXT NOT NULL,
-             version TEXT NOT NULL
-         );
-         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
-    ]
-}
 
 pub fn now() -> String {
     time::OffsetDateTime::now_utc()
@@ -123,16 +108,20 @@ pub struct Saved {
 }
 
 #[derive(Serialize)]
-pub struct Summary {
-    pub id: String,
+pub struct Moved {
+    #[serde(flatten)]
+    pub document: DocumentView,
+    /// Links rewritten so that none break, in this document and others.
+    pub links_rewritten: usize,
+}
+
+#[derive(Serialize)]
+pub struct SectionView {
     pub path: String,
-    pub title: String,
-    #[serde(rename = "type")]
-    pub kind: String,
-    pub status: Option<String>,
-    pub created: String,
-    pub updated: String,
-    pub updated_by: String,
+    pub heading: String,
+    pub level: usize,
+    /// The section as written, heading line included.
+    pub content: String,
     pub version: String,
 }
 
@@ -164,6 +153,8 @@ pub struct Replace {
     pub status: Option<Option<String>>,
     pub source: Option<Option<String>>,
     pub fields: Option<Mapping>,
+    /// A section's heading path and its new text, applied to the body.
+    pub section: Option<(String, String)>,
     pub reason: Option<String>,
 }
 
@@ -197,7 +188,7 @@ impl Docs {
     /// with the repository.
     pub fn open(dir: &Path, state: Db) -> Result<Self, String> {
         let repo = repo::open_or_init(&dir.join("repo"))?;
-        let migrations = index_migrations();
+        let migrations = index::migrations();
         let index = Db::open(&dir.join("index.db"), &migrations)?;
         let docs = Self {
             dir: dir.to_path_buf(),
@@ -286,7 +277,7 @@ impl Docs {
             })
             .optional()?;
         if indexed.as_deref() != Some(head.as_str()) {
-            rebuild_index(&mut conn, repo, &head)?;
+            index::rebuild(&mut conn, repo, &head)?;
         }
         Ok(())
     }
@@ -325,7 +316,7 @@ impl Docs {
         tag: Oid,
         path: String,
         reason: Option<String>,
-    ) -> Result<DocumentView, ApiError> {
+    ) -> Result<Moved, ApiError> {
         self.run(move |docs| docs.move_now(&actor, &id, tag, &path, reason.as_deref()))
             .await
     }
@@ -341,6 +332,68 @@ impl Docs {
             .await
     }
 
+    pub async fn change_tags(
+        &self,
+        actor: Actor,
+        id: String,
+        add: Vec<String>,
+        remove: Vec<String>,
+        reason: Option<String>,
+    ) -> Result<DocumentView, ApiError> {
+        self.run(move |docs| docs.tags_now(&actor, &id, &add, &remove, reason.as_deref()))
+            .await
+    }
+
+    pub async fn section(&self, id: String, section: String) -> Result<SectionView, ApiError> {
+        self.run(move |docs| {
+            let _guard = lock(&docs.write);
+            let repo = docs.repo()?;
+            let (_, version, document) = docs.load(&repo, &id)?;
+            let found =
+                markdown::find_section(&document.body, &section).ok_or(ApiError::NotFound)?;
+            Ok(SectionView {
+                path: found.path,
+                heading: found.heading,
+                level: found.level,
+                content: document.body[found.start..found.end].to_string(),
+                version: version.to_string(),
+            })
+        })
+        .await
+    }
+
+    pub async fn search(&self, query: index::SearchQuery) -> Result<Vec<index::Hit>, ApiError> {
+        self.index
+            .call(move |conn| index::search(conn, &query))
+            .await
+    }
+
+    pub async fn tag_counts(
+        &self,
+        prefix: String,
+        after: String,
+        limit: usize,
+    ) -> Result<Vec<index::TagCount>, ApiError> {
+        self.index
+            .call(move |conn| index::tags(conn, &prefix, &after, limit))
+            .await
+    }
+
+    /// Documents that link to this one.
+    pub async fn backlinks(&self, id: String) -> Result<Vec<Summary>, ApiError> {
+        self.index
+            .call(move |conn| {
+                let path: String = conn
+                    .query_row("SELECT path FROM documents WHERE id = ?1", [&id], |row| {
+                        row.get(0)
+                    })
+                    .optional()?
+                    .ok_or(ApiError::NotFound)?;
+                index::linking_to(conn, &path, &id)
+            })
+            .await
+    }
+
     pub async fn list(
         &self,
         prefix: String,
@@ -349,15 +402,15 @@ impl Docs {
     ) -> Result<Vec<Summary>, ApiError> {
         self.index
             .call(move |conn| {
-                let mut statement = conn.prepare(
-                    "SELECT id, path, title, type, status, created, updated, updated_by, version
-                     FROM documents
-                     WHERE substr(path, 1, length(?1)) = ?1 AND path > ?2
-                     ORDER BY path LIMIT ?3",
-                )?;
+                let mut statement = conn.prepare(&format!(
+                    "SELECT {} FROM documents d
+                     WHERE substr(d.path, 1, length(?1)) = ?1 AND d.path > ?2
+                     ORDER BY d.path LIMIT ?3",
+                    index::SUMMARY_COLUMNS
+                ))?;
                 let rows = statement.query_map(
                     params![prefix, after.unwrap_or_default(), limit as i64],
-                    summary,
+                    index::summary,
                 )?;
                 Ok(rows.collect::<Result<_, _>>()?)
             })
@@ -373,11 +426,12 @@ impl Docs {
                 } else {
                     format!("{path}/")
                 };
-                let mut statement = conn.prepare(
-                    "SELECT id, path, title, type, status, created, updated, updated_by, version
-                     FROM documents WHERE substr(path, 1, length(?1)) = ?1 ORDER BY path",
-                )?;
-                let rows = statement.query_map([&prefix], summary)?;
+                let mut statement = conn.prepare(&format!(
+                    "SELECT {} FROM documents d
+                     WHERE substr(d.path, 1, length(?1)) = ?1 ORDER BY d.path",
+                    index::SUMMARY_COLUMNS
+                ))?;
+                let rows = statement.query_map([&prefix], index::summary)?;
                 let mut folders: Vec<String> = Vec::new();
                 let mut documents = Vec::new();
                 for row in rows {
@@ -508,7 +562,7 @@ impl Docs {
         )?;
         let version = repo::read(repo, path)?.ok_or(ApiError::Internal)?.0;
         self.record(repo, commit, &change, |conn| {
-            index_document(conn, path, version, &document.header)
+            index::put(conn, path, version, document)
         })?;
         Ok(version)
     }
@@ -594,6 +648,10 @@ impl Docs {
         if let Some(body) = edit.body {
             submitted.body = body;
         }
+        if let Some((section, content)) = edit.section {
+            submitted.body = markdown::replace_section(&start.body, &section, &content)
+                .ok_or(ApiError::NotFound)?;
+        }
         if let Some(tags) = edit.tags {
             submitted.header.tags = tags;
         }
@@ -674,46 +732,142 @@ impl Docs {
         tag: Oid,
         new_path: &str,
         reason: Option<&str>,
-    ) -> Result<DocumentView, ApiError> {
+    ) -> Result<Moved, ApiError> {
         let _guard = lock(&self.write);
         let repo = self.repo()?;
         let (path, version, document) = self.load(&repo, id)?;
         Self::check_current(tag, version)?;
         if path == new_path {
-            return Ok(DocumentView::new(&path, version, document));
+            return Ok(Moved {
+                document: DocumentView::new(&path, version, document),
+                links_rewritten: 0,
+            });
         }
         if repo::read(&repo, new_path)?.is_some() {
             return Err(ApiError::Conflict(
                 "a document is already at that path".into(),
             ));
         }
+        let now = now();
+        let touched = |header: &mut Header| {
+            header.updated = now.clone();
+            header.updated_by = actor.id.clone();
+            header.updated_via = actor.via.clone();
+        };
+        let mut links_rewritten = 0;
+
+        // Documents that link here are rewritten in the same commit, so no
+        // link breaks.
+        let linking = {
+            let conn = self.index.lock_blocking();
+            index::linking_to(&conn, &path, id)?
+        };
+        let mut others: Vec<(String, Document, String)> = Vec::new();
+        for other in linking {
+            let (_, content) = repo::read(&repo, &other.path)?.ok_or(ApiError::Internal)?;
+            let mut other_document = parse(&content)?;
+            if let Some((body, count)) = markdown::rewrite_links(
+                &other_document.body,
+                (&other.path, &other.path),
+                (&path, new_path),
+            ) {
+                other_document.body = body;
+                touched(&mut other_document.header);
+                links_rewritten += count;
+                let text = other_document.render();
+                others.push((other.path, other_document, text));
+            }
+        }
+
+        // The document itself keeps pointing at the same places from its new
+        // folder. If it has no links to fix, the file is moved as it is, and
+        // its version tag stays the same.
+        let content = repo::read(&repo, &path)?.ok_or(ApiError::NotFound)?.1;
+        let mut moved = document;
+        let mut moved_text = None;
+        if let Some((body, count)) =
+            markdown::rewrite_links(&moved.body, (&path, new_path), (&path, new_path))
+        {
+            moved.body = body;
+            touched(&mut moved.header);
+            links_rewritten += count;
+            moved_text = Some(moved.render());
+        }
+        let moved_bytes = moved_text.as_deref().map_or(&content[..], str::as_bytes);
+
         let change = Change {
             actor: &actor.id,
             via: actor.via.as_deref(),
             document: id,
             kind: "move",
-            title: &document.header.title,
+            title: &moved.header.title,
             reason,
             merged: false,
         };
-        // The file is moved as it is, so its version tag stays the same.
-        let content = repo::read(&repo, &path)?.ok_or(ApiError::NotFound)?.1;
-        let commit = repo::commit(
-            &repo,
-            &[
-                repo::Edit::Remove { path: &path },
-                repo::Edit::Write {
-                    path: new_path,
-                    content: &content,
-                },
-            ],
-            &change,
-        )?;
+        let mut edits = vec![
+            repo::Edit::Remove { path: &path },
+            repo::Edit::Write {
+                path: new_path,
+                content: moved_bytes,
+            },
+        ];
+        edits.extend(
+            others
+                .iter()
+                .map(|(other_path, _, text)| repo::Edit::Write {
+                    path: other_path,
+                    content: text.as_bytes(),
+                }),
+        );
+        let commit = repo::commit(&repo, &edits, &change)?;
+
+        let new_version = repo::read(&repo, new_path)?.ok_or(ApiError::Internal)?.0;
+        let mut versions = Vec::new();
+        for (other_path, _, _) in &others {
+            versions.push(repo::read(&repo, other_path)?.ok_or(ApiError::Internal)?.0);
+        }
         self.record(&repo, commit, &change, |conn| {
-            conn.execute("DELETE FROM documents WHERE id = ?1", [id])?;
-            index_document(conn, new_path, version, &document.header)
+            index::remove(conn, id)?;
+            index::put(conn, new_path, new_version, &moved)?;
+            for ((other_path, other_document, _), other_version) in others.iter().zip(&versions) {
+                index::put(conn, other_path, *other_version, other_document)?;
+            }
+            Ok(())
         })?;
-        Ok(DocumentView::new(new_path, version, document))
+        Ok(Moved {
+            document: DocumentView::new(new_path, new_version, moved),
+            links_rewritten,
+        })
+    }
+
+    /// Adds and removes tags on the current version. Nothing to merge, so no
+    /// version tag is needed.
+    fn tags_now(
+        &self,
+        actor: &Actor,
+        id: &str,
+        add: &[String],
+        remove: &[String],
+        reason: Option<&str>,
+    ) -> Result<DocumentView, ApiError> {
+        let _guard = lock(&self.write);
+        let repo = self.repo()?;
+        let (path, version, current) = self.load(&repo, id)?;
+        let mut changed = current.clone();
+        changed.header.tags.retain(|tag| !remove.contains(tag));
+        for tag in add {
+            if !changed.header.tags.contains(tag) {
+                changed.header.tags.push(tag.clone());
+            }
+        }
+        if changed.header.tags == current.header.tags {
+            return Ok(DocumentView::new(&path, version, current));
+        }
+        changed.header.updated = now();
+        changed.header.updated_by = actor.id.clone();
+        changed.header.updated_via = actor.via.clone();
+        let version = self.save(&repo, actor, &path, &changed, "tags", reason, false)?;
+        Ok(DocumentView::new(&path, version, changed))
     }
 
     fn delete_now(
@@ -737,10 +891,7 @@ impl Docs {
             merged: false,
         };
         let commit = repo::commit(&repo, &[repo::Edit::Remove { path: &path }], &change)?;
-        self.record(&repo, commit, &change, |conn| {
-            conn.execute("DELETE FROM documents WHERE id = ?1", [id])?;
-            Ok(())
-        })
+        self.record(&repo, commit, &change, |conn| index::remove(conn, id))
     }
 }
 
@@ -752,20 +903,6 @@ fn parse(content: &[u8]) -> Result<Document, ApiError> {
             tracing::error!("a stored document cannot be read: {err}");
             ApiError::Internal
         })
-}
-
-fn summary(row: &rusqlite::Row) -> rusqlite::Result<Summary> {
-    Ok(Summary {
-        id: row.get(0)?,
-        path: row.get(1)?,
-        title: row.get(2)?,
-        kind: row.get(3)?,
-        status: row.get(4)?,
-        created: row.get(5)?,
-        updated: row.get(6)?,
-        updated_by: row.get(7)?,
-        version: row.get(8)?,
-    })
 }
 
 fn insert_change(
@@ -789,58 +926,6 @@ fn insert_change(
             commit
         ],
     )?;
-    Ok(())
-}
-
-fn index_document(
-    conn: &Connection,
-    path: &str,
-    version: Oid,
-    header: &Header,
-) -> Result<(), ApiError> {
-    conn.execute(
-        "INSERT INTO documents (id, path, title, type, status, created, updated, updated_by, version)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-         ON CONFLICT (id) DO UPDATE SET
-             path = excluded.path, title = excluded.title, type = excluded.type,
-             status = excluded.status, created = excluded.created, updated = excluded.updated,
-             updated_by = excluded.updated_by, version = excluded.version",
-        params![
-            header.id,
-            path,
-            header.title,
-            header.kind,
-            header.status,
-            header.created,
-            header.updated,
-            header.updated_by,
-            version.to_string()
-        ],
-    )?;
-    Ok(())
-}
-
-/// Reads every document in the latest commit into an empty index.
-fn rebuild_index(conn: &mut Connection, repo: &Repository, head: &str) -> Result<(), ApiError> {
-    let tx = conn.transaction()?;
-    tx.execute("DELETE FROM documents", [])?;
-    for (path, version, content) in repo::markdown_files(repo)? {
-        match std::str::from_utf8(&content)
-            .map_err(|err| err.to_string())
-            .and_then(Document::parse)
-        {
-            Ok(document) => index_document(&tx, &path, version, &document.header)?,
-            Err(err) => {
-                tracing::warn!("{path} is not a document and is left out of the index: {err}")
-            }
-        }
-    }
-    tx.execute(
-        "INSERT INTO meta (key, value) VALUES ('head', ?1)
-         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        [head],
-    )?;
-    tx.commit()?;
     Ok(())
 }
 

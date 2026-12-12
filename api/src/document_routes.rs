@@ -2,19 +2,20 @@
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, RawQuery, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
     auth::{Caller, Via},
-    docs::{self, Actor, DocumentView, NewDocument, Replace, Saved, Summary},
+    docs::{self, Actor, NewDocument, Replace, Saved},
     document,
     error::ApiError,
+    index::{self, Summary},
     policy::Action,
     routes::{Body, Params, Shared, require},
     store::Domain,
@@ -36,6 +37,20 @@ pub fn router() -> Router<Shared> {
             "/api/v1/domains/{d}/documents/{id}/move",
             post(move_document),
         )
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/sections/{*section}",
+            get(get_section).put(replace_section),
+        )
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/tags",
+            patch(change_tags),
+        )
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/backlinks",
+            get(backlinks),
+        )
+        .route("/api/v1/domains/{d}/search", get(search))
+        .route("/api/v1/domains/{d}/tags", get(list_tags))
         .route("/api/v1/domains/{d}/folders", get(browse))
 }
 
@@ -207,6 +222,7 @@ async fn replace_document(
             .as_ref()
             .map(document::clean_fields)
             .transpose()?,
+        section: None,
         reason: reason(body.reason.as_deref())?,
     };
     let saved: Saved = docs.replace(actor(&caller), id, tag, edit).await?;
@@ -253,7 +269,7 @@ async fn move_document(
     let id = document_id(&id)?;
     let tag = version_from(&headers)?;
     document::check_path(&body.path)?;
-    let moved: DocumentView = docs
+    let moved = docs
         .move_to(
             actor(&caller),
             id,
@@ -262,7 +278,7 @@ async fn move_document(
             reason(body.reason.as_deref())?,
         )
         .await?;
-    let version = moved.version.clone();
+    let version = moved.document.version.clone();
     Ok(tagged(StatusCode::OK, &version, moved))
 }
 
@@ -320,4 +336,208 @@ async fn browse(
         document::check_path(&format!("{path}/x.md"))?;
     }
     Ok(Json(docs.folder(path).await?))
+}
+
+// ----- sections -----
+
+async fn get_section(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id, section)): Path<(String, String, String)>,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    let section = docs.section(document_id(&id)?, section).await?;
+    let version = section.version.clone();
+    Ok(tagged(StatusCode::OK, &version, section))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SectionBody {
+    /// The new text of the section, heading line included. Empty removes it.
+    content: String,
+    reason: Option<String>,
+}
+
+async fn replace_section(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id, section)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    Body(body): Body<SectionBody>,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    let id = document_id(&id)?;
+    let tag = version_from(&headers)?;
+    let edit = Replace {
+        section: Some((section, body.content)),
+        reason: reason(body.reason.as_deref())?,
+        ..Replace::default()
+    };
+    let saved = docs.replace(actor(&caller), id, tag, edit).await?;
+    let version = saved.document.version.clone();
+    Ok(tagged(StatusCode::OK, &version, saved))
+}
+
+// ----- tags, search and links -----
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TagChange {
+    #[serde(default)]
+    add: Vec<String>,
+    #[serde(default)]
+    remove: Vec<String>,
+    reason: Option<String>,
+}
+
+async fn change_tags(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+    Body(body): Body<TagChange>,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    let changed = docs
+        .change_tags(
+            actor(&caller),
+            document_id(&id)?,
+            document::clean_tags(&body.add)?,
+            document::clean_tags(&body.remove)?,
+            reason(body.reason.as_deref())?,
+        )
+        .await?;
+    let version = changed.version.clone();
+    Ok(tagged(StatusCode::OK, &version, changed))
+}
+
+/// Search and tag lists leave out an archived domain.
+async fn open_searchable(
+    state: &Shared,
+    caller: &Caller,
+    domain: &str,
+) -> Result<docs::Docs, ApiError> {
+    let (domain, docs) = open(state, caller, domain, Action::ReadContent).await?;
+    if domain.archived {
+        return Err(ApiError::Conflict(
+            "an archived domain is left out of search".into(),
+        ));
+    }
+    Ok(docs)
+}
+
+/// Query parameters, where `tag` may repeat.
+fn pairs(raw: Option<String>) -> Result<Vec<(String, String)>, ApiError> {
+    serde_urlencoded::from_str(&raw.unwrap_or_default())
+        .map_err(|err| ApiError::BadRequest(err.to_string()))
+}
+
+#[derive(Serialize)]
+struct Page<T> {
+    items: Vec<T>,
+    /// Pass as `cursor` to continue; absent on the last page.
+    next: Option<String>,
+}
+
+fn page_size(value: &str) -> Result<usize, ApiError> {
+    match value.parse() {
+        Ok(limit @ 1..=200) => Ok(limit),
+        _ => Err(ApiError::BadRequest("limit is 1 to 200".into())),
+    }
+}
+
+async fn search(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Json<Page<index::Hit>>, ApiError> {
+    let docs = open_searchable(&state, &caller, &domain).await?;
+    let mut query = index::SearchQuery {
+        limit: 50,
+        ..index::SearchQuery::default()
+    };
+    let mut tags = Vec::new();
+    for (name, value) in pairs(raw)? {
+        match name.as_str() {
+            "q" if value.len() <= 500
+                && !value.chars().any(|c| c.is_control() && !c.is_whitespace()) =>
+            {
+                query.q = Some(value)
+            }
+            "q" => {
+                return Err(ApiError::BadRequest(
+                    "q is at most 500 characters, with no control characters".into(),
+                ));
+            }
+            "tag" => tags.push(value),
+            "match" => match value.as_str() {
+                "any" => query.any_tag = true,
+                "all" => query.any_tag = false,
+                _ => return Err(ApiError::BadRequest("match is any or all".into())),
+            },
+            "type" => query.kind = Some(index::clean_filter("type", &value)?),
+            "status" => query.status = Some(document::clean_status(&value)?),
+            "updated_after" => query.updated_after = Some(index::clean_date(&value)?),
+            "updated_before" => query.updated_before = Some(index::clean_date(&value)?),
+            "limit" => query.limit = page_size(&value)?,
+            "cursor" => {
+                query.offset = value
+                    .parse()
+                    .map_err(|_| ApiError::BadRequest("that is not a cursor".into()))?
+            }
+            other => {
+                return Err(ApiError::BadRequest(format!(
+                    "{other:?} is not a search filter"
+                )));
+            }
+        }
+    }
+    query.tags = document::clean_tags(&tags)?;
+    let (limit, offset) = (query.limit, query.offset);
+    let items = docs.search(query).await?;
+    let next = (items.len() == limit).then(|| (offset + limit).to_string());
+    Ok(Json(Page { items, next }))
+}
+
+#[derive(Deserialize)]
+struct TagQuery {
+    prefix: Option<String>,
+    cursor: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn list_tags(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Params(query): Params<TagQuery>,
+) -> Result<Json<Page<index::TagCount>>, ApiError> {
+    let docs = open_searchable(&state, &caller, &domain).await?;
+    let limit = match query.limit {
+        None => 100,
+        Some(limit @ 1..=200) => limit,
+        Some(_) => return Err(ApiError::BadRequest("limit is 1 to 200".into())),
+    };
+    let prefix = match query.prefix.as_deref() {
+        None | Some("") => String::new(),
+        // A prefix is the start of a tag, so it is written the way tags are.
+        Some(prefix) => document::normalise_tag(prefix)?,
+    };
+    let items = docs
+        .tag_counts(prefix, query.cursor.unwrap_or_default(), limit)
+        .await?;
+    let next = (items.len() == limit)
+        .then(|| items.last().map(|last| last.tag.clone()))
+        .flatten();
+    Ok(Json(Page { items, next }))
+}
+
+async fn backlinks(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+) -> Result<Json<Vec<Summary>>, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    Ok(Json(docs.backlinks(document_id(&id)?).await?))
 }
