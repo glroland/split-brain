@@ -502,7 +502,7 @@ export function Tree() {
               event.target.value = "";
             }}
           />
-          <span className="meta">or drop them on a folder{into ? ` (now: ${into})` : ""}</span>
+          <span className="meta">or drop them on a folder</span>
         </p>
       )}
       {report && (
