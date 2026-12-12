@@ -59,7 +59,8 @@ pub fn rewrite(repo: &Repository, id: &str) -> Result<Option<Rewrite>, ApiError>
         for delta in diff.deltas() {
             for side in [delta.old_file(), delta.new_file()] {
                 if let Some(path) = side.path().and_then(Path::to_str)
-                    && path.to_lowercase().ends_with(".md")
+                    && (path.to_lowercase().ends_with(".md")
+                        || path.to_lowercase().ends_with(crate::document::COMPANION))
                     && !side.id().is_zero()
                     && identities.is(repo, side.id(), id)
                 {
@@ -98,6 +99,12 @@ pub fn rewrite(repo: &Repository, id: &str) -> Result<Option<Rewrite>, ApiError>
                     && identities.is(repo, entry.id(), id)
                 {
                     index.remove_path(Path::new(path))?;
+                    // The file a companion describes goes with it.
+                    if let Some(content) = path.strip_suffix(crate::document::COMPANION)
+                        && index.get_path(Path::new(content), 0).is_some()
+                    {
+                        index.remove_path(Path::new(content))?;
+                    }
                 }
             }
             index.write_tree_to(repo)?

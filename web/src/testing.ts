@@ -31,7 +31,7 @@ export function stubApi(who: unknown[] | Who, ...handlers: Handler[]) {
       method: init?.method ?? "GET",
       path: parsed.pathname.replace("/api/v1", ""),
       query: parsed.searchParams,
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      body: init?.body instanceof Blob ? { file: (init.body as File).name, size: init.body.size } : init?.body ? JSON.parse(String(init.body)) : undefined,
       headers: (init?.headers ?? {}) as Record<string, string>,
     };
     calls.push(call);
@@ -62,7 +62,7 @@ export function document(id: string, path: string, title: string, body: string, 
   return {
     id, path, title, body, type: "markdown", tags: [], status: null, source: null,
     created: "2026-12-10T10:00:00Z", created_by: "user:1", created_via: null,
-    updated: "2026-12-11T10:00:00Z", updated_by: "user:1", updated_via: null, fields: {}, version: "v1", ...extra,
+    updated: "2026-12-11T10:00:00Z", updated_by: "user:1", updated_via: null, fields: {}, file: null, version: "v1", ...extra,
   };
 }
 

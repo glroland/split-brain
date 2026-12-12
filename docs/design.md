@@ -42,7 +42,7 @@ A domain is one directory, so it can be backed up, exported or removed on its ow
   system.db              domains, registered agents, system audit
   domains/<domain-id>/
     repo/                git repository holding the documents
-    blobs/               older versions of large files (phase 1b)
+    blobs/               older versions of large files (phase 1b, not used yet)
     state.db             roles, audit, change log (back up)
     index.db             search and links (can be rebuilt)
 ```
@@ -71,7 +71,7 @@ Links are ordinary relative markdown links, so they work in any viewer. When a d
 
 ### Paths, archiving and upgrades
 
-- **Paths:** the API accepts only relative paths that stay inside `repo/`. It rejects `..`, anything under `.git`, symbolic links and names reserved for companion files.
+- **Paths:** the API accepts only relative paths that stay inside `repo/`. It rejects `..`, anything under `.git`, any name starting with `.git` (such as `.gitignore`, which would change how git treats the other files), symbolic links and names reserved for companion files.
 - **Domain IDs and names:** the ID is a UUID. Names are unique among domains that are not archived, ignoring case. The colour is a hex value, taken from a fixed palette when a domain is created and changeable later.
 - **Creating a domain (step 2)** makes its directory and `state.db`. Step 3 adds the git repository, creating it for any domain that lacks one.
 - **Archived domain:** read-only, left out of search and hidden from the domain list, until a system admin restores it. A system admin sees every domain, archived or not, through `GET /domains?scope=all`, which returns id, name, colour and archived flag and no content. Everyone else sees only their own, and an unknown domain looks the same as one they cannot access.
@@ -81,7 +81,7 @@ Links are ordinary relative markdown links, so they work in any viewer. When a d
 - **Document format version:** kept in `state.db`, currently 1. A domain with a newer format is refused at startup.
 - **Upgrades:** each database records its schema version (SQLite `user_version`) and each domain its document format version. The API migrates them at startup, after taking a backup. The migration runner exists from step 2, so the first databases never need a special upgrade.
 
-### Other file types (phase 1b)
+### Other file types (step 7)
 
 Markdown carries its metadata in its own header. Every other type has a companion file beside it, and the file itself is never modified.
 
@@ -100,16 +100,33 @@ created: 2026-12-10T14:02:00Z
 created_by: user:8c1f...
 updated: 2026-12-10T14:02:00Z
 updated_by: user:8c1f...
-media_type: image/jpeg
-size: 2481337
-sha256: 9b74c9...
+file:
+  media_type: image/jpeg
+  size: 2481337
+  sha256: 9b74c9...
 ```
 
-- The companion uses the same fields as a markdown header, plus media type, size and checksum.
-- The app treats the pair as one document. Rename, move, delete and permanent removal act on both.
-- The companion keeps the full file name, so `floorplan.jpg` and `floorplan.png` do not collide.
-- Small text files such as JSON are committed to git directly, with a companion file.
-- Large files keep their current version at the normal path, excluded from git. Older versions are kept in `blobs/`, named by checksum, and the committed companion records which one each revision used.
+- The companion uses the same fields as a markdown header, with no `---` lines, plus a `file` field holding media type, size and checksum. A markdown document's own fields may not be called `file`.
+- **The type comes from the file name's extension** when the document is created and never changes: a move may not change it. Unknown extensions are type `file`.
+
+  | Type | Extensions | Media type |
+  | --- | --- | --- |
+  | `markdown` | `.md` | `text/markdown` |
+  | `text` | `.txt`, `.log` | `text/plain` |
+  | `yaml` | `.yaml`, `.yml` | `application/yaml` |
+  | `json` | `.json` | `application/json` |
+  | `csv` | `.csv` | `text/csv` |
+  | `image` | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.bmp`, `.svg` | by extension |
+  | `pdf` | `.pdf` | `application/pdf` |
+  | `file` | anything else | `application/octet-stream` |
+
+- **Text types** (`text`, `yaml`, `json`, `csv`) must be UTF-8. Their text is the document's `body` in the API, is searched, and is edited as text. A stale save is refused with status 412 (no merge), as for the other types. The other types have no `body`.
+- **Content** is read with `GET …/documents/{id}/content` (the stored bytes, with the media type, `nosniff`, and for images and PDFs a content security policy of `sandbox`, so a hostile SVG cannot run scripts) and written with `PUT …/documents/{id}/content` (raw bytes, `If-Match` required). A new file is created with `POST …/documents` (JSON, as for markdown, for the text types) or `POST /domains/{d}/files?path=&title=&tags=` with the raw bytes as the request body, up to 25 MB (the only size limit until phase 1b adds per-user limits).
+- The version tag is the git blob ID of the companion. The checksum is in it, so it changes whenever the file or its metadata does.
+- The app treats the pair as one document. Rename, move, delete, restore and permanent removal act on both files in one commit, and history follows the companion, reading the file as it was in that commit. A permanent removal drops the file's blobs as well.
+- `path` in the API is the file's own path, such as `floorplan.jpg`; the companion's name is never shown.
+- Files are committed to git, whatever their size, up to the 25 MB limit. The separate store for large files (`blobs/`, F14) stays in phase 1b.
+- Search covers the title, tags and, for the text types, the text. Images, PDFs and other files are found by title and tags until phase 3 (text in photos). Links are read only in markdown.
 
 ### Sections, links and tags (step 4)
 
@@ -218,6 +235,8 @@ Content routes always name the domain, so the permission check cannot be skipped
 | `GET, PUT, DELETE /domains/{d}/members` | List, set and remove roles. `PUT` takes `{email or agent, role}`; `DELETE` takes `?email=` or `?agent=` | Domain or system admin |
 | `GET, POST /domains/{d}/documents` | List and create | Read; read/write to create |
 | `GET, PUT, DELETE …/documents/{id}` | Read, replace, delete | Read; read/write to change |
+| `POST /domains/{d}/files` | Create a document of any type but markdown from a file's bytes (`path`, optional `title`, `tags`, `reason` in the query) | Read/write |
+| `GET, PUT …/documents/{id}/content` | The stored bytes of a document that is not markdown; replace them | Read; read/write to change |
 | `GET, PUT …/documents/{id}/sections/{path}` | Read or replace one section | Read; read/write to change |
 | `POST …/documents/{id}/move` | Rename or move within the domain | Read/write |
 | `GET …/documents/{id}/revisions` | History, grouped, with differences | Read |
@@ -278,8 +297,8 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 
 | Screen | Address (`/d/<domain>/…`) | Does |
 | --- | --- | --- |
-| Browse | `browse/<folder>`, `doc/<id>` | Folder page, document view, backlinks, tags, create, move, delete |
-| Edit | `edit/<id>` | Visual or raw markdown, `[[` link autocomplete, autosave after a pause |
+| Browse | `browse/<folder>`, `doc/<id>` | Folder page, document view (by type), backlinks, tags, create, move, delete, replace a file |
+| Edit | `edit/<id>` | Markdown: visual or raw view, `[[` link autocomplete. Text, YAML, JSON, CSV: plain text editor. Autosave after a pause |
 | History | `history/<id>` | Revisions, differences, restore |
 | Search | `search?q=&tag=…` | Words plus filters, within the current domain; the filters are in the address |
 | Trash | `trash` | Restore, or permanently remove if you are a domain admin |
@@ -292,8 +311,12 @@ A single-page app that uses only the public REST API. It is TypeScript and React
   - *Formatting toolbar* (`FormatBar.tsx`, `markup.ts`), above both views: headings, bold, italic, code, link, bulleted, numbered and check lists, quote, code block, table and divider. Each button adds or removes markdown on the selected text or the lines it touches, and clicking a checkbox changes the one character between its brackets, so nothing else is rewritten and unchanged text is saved exactly as it was (F72).
   - *Not yet:* strikethrough, drawing images, and editing a table's cells in place.
   - *Tried and dropped:* a Tiptap (ProseMirror) editor with a toolbar and tables. It converts markdown to a document and back, so a save rewrote equivalent markup (`*` bullets, `__bold__`, table padding, escapes) and dropped images and raw HTML. That breaks F72 and risks data loss, so the in-place view was kept.
-- **Adding files:** a markdown file dropped on a folder (or the tree's background, for the top folder) becomes a document there, as does one chosen with the "Add markdown files" button, which uses the folder page being shown (or the top folder). Only `.md` files are accepted, as UTF-8 text; anything else is refused by name in a notice under the button. The file's text is the body, and an existing document is never replaced (the API answers 409). One failure does not stop the others. Files dropped anywhere else on the page are ignored, so the browser does not open them and leave the app. Readers see neither the button nor drop targets.
-- **Names:** a document's name (its title) is the file name without `.md` when it is added, and the New document form takes only a file name. The name differs from the file name only after a rename: the tree's pencil button or F2 changes the name alone, leaving the file where and as it is. Moving a document gives it the new file name's name if it still matched its file, and leaves a renamed one alone. The editor has no title field and sends only the body, so a save never undoes a rename. This is a rule of the web app; the API still accepts any title, so an agent or another client can set one different from the file name.
+- **Document types in the app (step 7):** the document screen picks its view from `type`. Markdown is rendered as before. Text, YAML and JSON show as monospaced text (JSON laid out with indentation for reading; the stored text is never changed by viewing), and CSV as a table of its first 500 rows. An image is fetched with the caller's token and shown through a temporary `blob:` address (so the sign-in never goes in an address and an SVG is only ever an `<img>`, which runs no scripts). A PDF has an Open link (the same kind of address, in a new tab). Any file has a Download button, and a type with no preview says so. The nginx policy therefore allows `img-src 'self' blob:`.
+  - *Editing:* the editor is used for the types that are text. Markdown gets the markdown editor, with its visual view, formatting toolbar, preview and `[[` links. Text, YAML, JSON and CSV get the same CodeMirror editor as plain, monospaced text, with none of those and no syntax highlighting (a language package for YAML and JSON is a later choice). Autosave and conflicts are the same, except a stale save is never merged: the conflict screen offers the two versions straight away. Images, PDFs and other files have no editor; a writer sees "Replace the file" on the document screen, which sends the new bytes with the version tag.
+  - *New document* creates an empty markdown, text, YAML, JSON or CSV file. Other types are added by choosing or dropping them.
+  - *History* of a document that is not markdown shows the differences in its companion file (checksum, size and metadata), not in the file's own content; restore brings back the file as it was.
+- **Adding files:** any file dropped on a folder (or the tree's background, for the top folder) becomes a document there, as does one chosen with the "Add files" button, which uses the folder page being shown (or the top folder). A markdown file is sent as UTF-8 text (a file that is not UTF-8 is refused by name in a notice under the button); any other file is sent as its bytes to `POST …/files`, up to 25 MB, and its type comes from its extension. The file's text or bytes are the document; an existing document is never replaced (the API answers 409). One failure does not stop the others. Files dropped anywhere else on the page are ignored, so the browser does not open them and leave the app. Readers see neither the button nor drop targets.
+- **Names:** a document's name (its title) is the file name without its extension when it is added, and the New document form takes only a file name. The name differs from the file name only after a rename: the tree's pencil button or F2 changes the name alone, leaving the file where and as it is. Moving a document gives it the new file name's name if it still matched its file, and leaves a renamed one alone. The editor has no title field and sends only the body, so a save never undoes a rename. This is a rule of the web app; the API still accepts any title, so an agent or another client can set one different from the file name.
 - **Domain always visible:** each domain has its own colour and name in a band across the top, with text in black or white for contrast. The band names the domain whichever screen is open. A system admin with no role anywhere lands on System.
 - **Roles in the screens:** write controls (create, edit, move, delete, tags, restore) show for read/write and above, permanent removal and Admin for domain admin only, System for system admins. The API enforces all of it; the screens only avoid offering what would be refused.
 - **Conflicts and autosave:**
@@ -411,3 +434,4 @@ Each step ends with something deployed and tested. Requirement numbers refer to 
 | 4 | Links and their rewriting on move, sections, search, index rebuild | F24, F25, F32, F36, F77–F79 |
 | 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
 | 6 | Web app, with folder tree, markdown upload and rename (container pieces: `config.json` and the CSP entry, still to do) | F51, F66, F67 |
+| 7 | Other document types: text, YAML, JSON, CSV, images, PDF and any file, in the API and the web app | F27 |

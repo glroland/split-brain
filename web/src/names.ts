@@ -4,13 +4,55 @@ export function isMarkdownName(name: string): boolean {
 }
 
 /**
- * The name a document gets from its file: the file name without `.md`. A
- * document's name differs from this only after a rename.
+ * The name a document gets from its file: the file name without its
+ * extension. A document's name differs from this only after a rename.
  */
 export function stem(path: string): string {
   const file = path.split("/").pop() ?? "";
-  return isMarkdownName(file) ? file.slice(0, -3) : file;
+  const dot = file.lastIndexOf(".");
+  return dot > 0 ? file.slice(0, dot) : file;
 }
+
+/** A document's type, from its file name. The API decides it the same way. */
+export function kindOf(path: string): string {
+  const file = (path.split("/").pop() ?? "").toLowerCase();
+  const ext = file.includes(".") ? file.slice(file.lastIndexOf(".") + 1) : "";
+  switch (ext) {
+    case "md":
+      return "markdown";
+    case "txt":
+    case "log":
+      return "text";
+    case "yaml":
+    case "yml":
+      return "yaml";
+    case "json":
+      return "json";
+    case "csv":
+      return "csv";
+    case "png":
+    case "jpg":
+    case "jpeg":
+    case "gif":
+    case "webp":
+    case "avif":
+    case "bmp":
+    case "svg":
+      return "image";
+    case "pdf":
+      return "pdf";
+    default:
+      return "file";
+  }
+}
+
+/** Types whose content is text, so they have an editor. */
+export function isTextKind(kind: string): boolean {
+  return ["markdown", "text", "yaml", "json", "csv"].includes(kind);
+}
+
+/** The largest file the API accepts. */
+export const maxFile = 25 * 1024 * 1024;
 
 export function folderOf(path: string): string {
   return path.split("/").slice(0, -1).join("/");

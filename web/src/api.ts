@@ -31,6 +31,8 @@ export interface Reply<T> {
 export interface RequestOptions {
   query?: Record<string, string | number | boolean | string[] | undefined | null>;
   body?: unknown;
+  /** A file's own bytes, sent as they are instead of JSON. */
+  raw?: Blob;
   /** Sent as If-Match. */
   version?: string;
   signal?: AbortSignal;
@@ -39,6 +41,8 @@ export interface RequestOptions {
 export interface Api {
   request<T>(method: string, path: string, options?: RequestOptions): Promise<Reply<T>>;
   get<T>(path: string, options?: RequestOptions): Promise<T>;
+  /** A stored file's bytes. */
+  blob(path: string, options?: RequestOptions): Promise<Blob>;
 }
 
 const root = "/api/v1";
@@ -57,14 +61,25 @@ function queryString(query: RequestOptions["query"]): string {
 export function createApi(token: (renew?: boolean) => Promise<string>): Api {
   async function send(method: string, path: string, options: RequestOptions, renew: boolean) {
     const headers: Record<string, string> = { Authorization: `Bearer ${await token(renew)}` };
-    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    if (options.raw !== undefined) headers["Content-Type"] = "application/octet-stream";
+    else if (options.body !== undefined) headers["Content-Type"] = "application/json";
     if (options.version) headers["If-Match"] = `"${options.version}"`;
     return fetch(`${root}${path}${queryString(options.query)}`, {
       method,
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: options.signal,
     });
+  }
+
+  function problem(response: Response, body: unknown): ApiError {
+    const found = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+    return new ApiError(
+      response.status,
+      typeof found.title === "string" ? found.title : response.statusText || "Error",
+      typeof found.detail === "string" ? found.detail : undefined,
+      found,
+    );
   }
 
   async function request<T>(method: string, path: string, options: RequestOptions = {}) {
@@ -78,15 +93,7 @@ export function createApi(token: (renew?: boolean) => Promise<string>): Api {
         body = undefined;
       }
     }
-    if (!response.ok) {
-      const problem = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
-      throw new ApiError(
-        response.status,
-        typeof problem.title === "string" ? problem.title : response.statusText || "Error",
-        typeof problem.detail === "string" ? problem.detail : undefined,
-        problem,
-      );
-    }
+    if (!response.ok) throw problem(response, body);
     const etag = response.headers.get("ETag");
     return { data: body as T, status: response.status, version: etag?.replace(/^W\//, "").replace(/"/g, "") };
   }
@@ -95,6 +102,12 @@ export function createApi(token: (renew?: boolean) => Promise<string>): Api {
     request,
     async get<T>(path: string, options?: RequestOptions) {
       return (await request<T>("GET", path, options)).data;
+    },
+    async blob(path: string, options: RequestOptions = {}) {
+      let response = await send("GET", path, options, false);
+      if (response.status === 401) response = await send("GET", path, options, true);
+      if (!response.ok) throw problem(response, await response.json().catch(() => undefined));
+      return response.blob();
     },
   };
 }

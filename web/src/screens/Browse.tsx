@@ -4,7 +4,7 @@ import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Link, Problem } from "../Link";
 import { encodePath } from "../links";
-import { isMarkdownName, stem } from "../names";
+import { isTextKind, kindOf, stem } from "../names";
 import { navigate, useLocation } from "../router";
 import { canWrite, type DocumentFull, type Folder } from "../types";
 
@@ -42,6 +42,7 @@ export function Browse({ path }: { path: string }) {
             {data.documents.map((doc) => (
               <li key={doc.id}>
                 <Link to={`${base}/doc/${doc.id}`}>{doc.title}</Link>
+                {doc.type !== "markdown" && <span className="badge">{doc.type}</span>}
                 {doc.status && <span className={`badge ${doc.status}`}>{doc.status}</span>}
                 <span className="meta">
                   {" "}
@@ -67,7 +68,9 @@ function NewDocument({ folder }: { folder: string }) {
   const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
 
-  const valid = isMarkdownName(path.split("/").pop() ?? "");
+  const name = path.split("/").pop() ?? "";
+  // Only text can be started empty; other files are added by choosing or dropping them.
+  const valid = name !== "" && !name.startsWith(".") && isTextKind(kindOf(name));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -92,7 +95,10 @@ function NewDocument({ folder }: { folder: string }) {
         File name
         <input value={path} onChange={(event) => setPath(event.target.value)} required />
       </label>
-      <p className="meta">A markdown file ending in .md. The document is named after the file; rename it from the tree.</p>
+      <p className="meta">
+        A markdown (.md), text (.txt), YAML (.yaml), JSON (.json) or CSV (.csv) file. The document is named after the file;
+        rename it from the tree. To add images, PDFs and other files, choose or drop them in the tree.
+      </p>
       {error && <Problem error={error} />}
       <button type="submit" disabled={busy || !valid}>
         Create

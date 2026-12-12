@@ -2,7 +2,8 @@
 
 use axum::{
     Json, Router,
-    extract::{Path, RawQuery, State},
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, RawQuery, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
@@ -34,6 +35,16 @@ pub fn router() -> Router<Shared> {
                 .delete(delete_document),
         )
         .route(
+            "/api/v1/domains/{d}/files",
+            post(upload_file).layer(DefaultBodyLimit::max(UPLOAD_LIMIT)),
+        )
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/content",
+            get(get_content)
+                .put(replace_content)
+                .layer(DefaultBodyLimit::max(UPLOAD_LIMIT)),
+        )
+        .route(
             "/api/v1/domains/{d}/documents/{id}/move",
             post(move_document),
         )
@@ -53,6 +64,10 @@ pub fn router() -> Router<Shared> {
         .route("/api/v1/domains/{d}/tags", get(list_tags))
         .route("/api/v1/domains/{d}/folders", get(browse))
 }
+
+/// A little over the largest file, so the check that names the limit is the
+/// one that answers.
+const UPLOAD_LIMIT: usize = document::MAX_FILE + 1024 * 1024;
 
 /// The version tag the caller read, from `If-Match`.
 fn version_from(headers: &HeaderMap) -> Result<git2::Oid, ApiError> {
@@ -156,9 +171,13 @@ async fn create_document(
             .map(document::clean_fields)
             .transpose()?
             .unwrap_or_default(),
+        content: None,
         reason: reason(body.reason.as_deref())?,
     };
-    let saved = docs.create(actor(&caller), new).await?;
+    created(&domain, docs.create(actor(&caller), new).await?)
+}
+
+fn created(domain: &str, saved: Saved) -> Result<Response, ApiError> {
     let version = saved.document.version.clone();
     let mut response = tagged(StatusCode::CREATED, &version, &saved);
     if let Ok(value) = HeaderValue::from_str(&format!(
@@ -168,6 +187,137 @@ async fn create_document(
         response.headers_mut().insert(header::LOCATION, value);
     }
     Ok(response)
+}
+
+#[derive(Deserialize)]
+struct UploadQuery {
+    path: String,
+    title: Option<String>,
+    /// Comma separated.
+    tags: Option<String>,
+    reason: Option<String>,
+}
+
+/// A new document from a file's bytes, of any type but markdown.
+async fn upload_file(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Params(query): Params<UploadQuery>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    document::check_path(&query.path)?;
+    if document::kind_of(&query.path) == "markdown" {
+        return Err(ApiError::BadRequest(
+            "markdown is created as text, with a body".into(),
+        ));
+    }
+    let name = query.path.rsplit('/').next().unwrap_or_default();
+    let title = query
+        .title
+        .as_deref()
+        .unwrap_or_else(|| name.rsplit_once('.').map_or(name, |(stem, _)| stem));
+    let tags: Vec<String> = query
+        .tags
+        .iter()
+        .flat_map(|tags| tags.split(','))
+        .filter(|tag| !tag.trim().is_empty())
+        .map(str::to_string)
+        .collect();
+    let new = NewDocument {
+        title: document::clean_title(if title.is_empty() { name } else { title })?,
+        path: query.path,
+        body: String::new(),
+        tags: document::clean_tags(&tags)?,
+        status: None,
+        source: None,
+        fields: Default::default(),
+        content: Some(bytes.to_vec()),
+        reason: reason(query.reason.as_deref())?,
+    };
+    created(&domain, docs.create(actor(&caller), new).await?)
+}
+
+#[derive(Deserialize)]
+struct ContentQuery {
+    /// Ask for a download rather than showing the file.
+    download: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct ContentSave {
+    reason: Option<String>,
+}
+
+/// The stored bytes. A browser is told not to guess the type or run
+/// anything in the file, which matters for an SVG image.
+async fn get_content(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+    Params(query): Params<ContentQuery>,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    let found = docs.content(document_id(&id)?).await?;
+    let version = found.version.to_string();
+    let mut response = found.bytes.into_response();
+    let headers = response.headers_mut();
+    let set = |headers: &mut HeaderMap, name: header::HeaderName, value: String| {
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            headers.insert(name, value);
+        }
+    };
+    let text = found.media_type.starts_with("text/")
+        || found.media_type.ends_with("json")
+        || found.media_type.ends_with("yaml");
+    set(
+        headers,
+        header::CONTENT_TYPE,
+        if text {
+            format!("{}; charset=utf-8", found.media_type)
+        } else {
+            found.media_type.clone()
+        },
+    );
+    set(headers, header::X_CONTENT_TYPE_OPTIONS, "nosniff".into());
+    set(
+        headers,
+        header::CONTENT_SECURITY_POLICY,
+        "sandbox; default-src 'none'; style-src 'unsafe-inline'".into(),
+    );
+    set(headers, header::ETAG, format!("\"{version}\""));
+    let shown =
+        found.media_type.starts_with("image/") || found.media_type == "application/pdf" || text;
+    if query.download == Some(true) || !shown {
+        set(headers, header::CONTENT_DISPOSITION, "attachment".into());
+    }
+    Ok(response)
+}
+
+/// Replaces the bytes of a document that is not markdown.
+async fn replace_content(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+    headers: HeaderMap,
+    Params(query): Params<ContentSave>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    let id = document_id(&id)?;
+    let tag = version_from(&headers)?;
+    let saved = docs
+        .replace_content(
+            actor(&caller),
+            id,
+            tag,
+            bytes.to_vec(),
+            reason(query.reason.as_deref())?,
+        )
+        .await?;
+    let version = saved.document.version.clone();
+    Ok(tagged(StatusCode::OK, &version, saved))
 }
 
 async fn get_document(

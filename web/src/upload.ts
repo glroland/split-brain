@@ -1,5 +1,5 @@
 import type { Api } from "./api";
-import { isMarkdownName, join, stem } from "./names";
+import { isMarkdownName, join, maxFile, stem } from "./names";
 import type { DocumentFull } from "./types";
 
 export interface UploadReport {
@@ -16,18 +16,26 @@ async function readText(file: File): Promise<string> {
 }
 
 /**
- * Adds markdown files to a folder, one document each, named after the file.
- * Anything else is refused, and an existing document is never overwritten
- * (the API answers 409). One failure does not stop the rest.
+ * Adds files to a folder, one document each, named after the file. A
+ * markdown file is sent as text; any other file is sent as its bytes, and
+ * the API decides its type from the extension. An existing document is never
+ * overwritten (the API answers 409). One failure does not stop the rest.
  */
-export async function uploadMarkdown(api: Api, domain: string, folder: string, files: File[]): Promise<UploadReport> {
+export async function uploadFiles(api: Api, domain: string, folder: string, files: File[]): Promise<UploadReport> {
   const report: UploadReport = { created: 0, failed: [] };
   for (const file of files) {
     try {
-      if (!isMarkdownName(file.name)) throw new Error("only markdown files (.md) can be added");
       const path = join(folder, file.name);
-      const body = await readText(file);
-      await api.request<DocumentFull>("POST", `/domains/${domain}/documents`, { body: { path, title: stem(path), body } });
+      if (isMarkdownName(file.name)) {
+        const body = await readText(file);
+        await api.request<DocumentFull>("POST", `/domains/${domain}/documents`, { body: { path, title: stem(path), body } });
+      } else {
+        if (file.size > maxFile) throw new Error("it is larger than 25 MB");
+        await api.request<DocumentFull>("POST", `/domains/${domain}/files`, {
+          query: { path, title: stem(path) },
+          raw: file,
+        });
+      }
       report.created++;
     } catch (failure) {
       report.failed.push({ name: file.name, reason: failure instanceof Error ? failure.message : String(failure) });

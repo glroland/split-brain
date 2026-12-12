@@ -26,6 +26,8 @@ interface Props {
   initialValue: string;
   /** Visual hides the markup; raw shows the text as it is saved. */
   mode: EditorMode;
+  /** Markdown gets its syntax, `[[` links and the visual view; any other text is edited as it is. */
+  language?: "markdown" | "plain";
   /** The path of the document being edited, for relative links. */
   from: string;
   onChange(text: string): void;
@@ -37,7 +39,8 @@ interface Props {
 const escapeTitle = (title: string) => title.replace(/[[\]\\]/g, "\\$&");
 
 /** CodeMirror 6, with `[[` offering documents and inserting an ordinary link. */
-export function Editor({ ref, initialValue, mode, from, onChange, onSave, findLinks }: Props) {
+export function Editor({ ref, initialValue, mode, language = "markdown", from, onChange, onSave, findLinks }: Props) {
+  const isMarkdown = language === "markdown";
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const style = useRef(new Compartment());
@@ -79,10 +82,9 @@ export function Editor({ ref, initialValue, mode, from, onChange, onSave, findLi
         doc: initialValue,
         extensions: [
           history(),
-          markdown(),
+          ...(isMarkdown ? [markdown(), autocompletion({ override: [complete] })] : []),
           EditorView.lineWrapping,
-          style.current.of(mode === "visual" ? visualMarkdown : []),
-          autocompletion({ override: [complete] }),
+          style.current.of(isMarkdown && mode === "visual" ? visualMarkdown : []),
           keymap.of([
             { key: "Mod-s", run: () => (latest.current.onSave(), true) },
             ...defaultKeymap,
@@ -104,8 +106,8 @@ export function Editor({ ref, initialValue, mode, from, onChange, onSave, findLi
   }, []);
 
   useEffect(() => {
-    view.current?.dispatch({ effects: style.current.reconfigure(mode === "visual" ? visualMarkdown : []) });
-  }, [mode]);
+    view.current?.dispatch({ effects: style.current.reconfigure(isMarkdown && mode === "visual" ? visualMarkdown : []) });
+  }, [mode, isMarkdown]);
 
-  return <div className="editor" data-mode={mode} ref={host} />;
+  return <div className="editor" data-mode={isMarkdown ? mode : "raw"} data-language={language} ref={host} />;
 }

@@ -70,9 +70,12 @@ impl Identities {
     }
 }
 
+/// Whether the path is a file that holds a document's header.
 fn is_markdown(path: Option<&Path>) -> bool {
-    path.and_then(Path::to_str)
-        .is_some_and(|path| path.to_lowercase().ends_with(".md"))
+    path.and_then(Path::to_str).is_some_and(|path| {
+        let path = path.to_lowercase();
+        path.ends_with(".md") || path.ends_with(crate::document::COMPANION)
+    })
 }
 
 /// The commit's changes against its first parent (or nothing, for the first

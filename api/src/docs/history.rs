@@ -192,7 +192,7 @@ impl Docs {
     ) -> Result<RevisionPage, ApiError> {
         let _guard = lock(&self.write);
         let repo = self.repo()?;
-        let start = Self::live_path(&self.standing(id)?);
+        let start = Self::live_path(&self.standing(id)?).map(|path| document::header_path(&path));
         let (groups, next) = revisions::groups(&mut Walker::new(&repo, id, start), cursor, limit)?;
         let items = groups
             .iter()
@@ -237,7 +237,7 @@ impl Docs {
             if let Some(commit) = commit.and_then(|commit| Oid::from_str(&commit).ok())
                 && let Some((path, version)) = revisions::deleted_in(&repo, commit, &entry.id)?
             {
-                entry.path = Some(path);
+                entry.path = document::document_path(&path);
                 entry.version = Some(version.to_string());
             }
             entries.push(entry);
@@ -255,7 +255,11 @@ impl Docs {
         let _guard = lock(&self.write);
         let repo = self.repo()?;
         let standing = self.standing(id)?;
-        let found = revisions::all(&mut Walker::new(&repo, id, Self::live_path(&standing)))?;
+        let found = revisions::all(&mut Walker::new(
+            &repo,
+            id,
+            Self::live_path(&standing).map(|path| document::header_path(&path)),
+        ))?;
         let not_a_version =
             || ApiError::BadRequest("that is not a version of this document".into());
 
@@ -269,10 +273,10 @@ impl Docs {
                 {
                     return Err(not_a_version());
                 }
-                let (current, content) = repo::read(&repo, &path)?.ok_or(ApiError::NotFound)?;
+                let (current, existing) = read_document(&repo, &path)?.ok_or(ApiError::NotFound)?;
                 if current == version {
                     // Nothing to do: no commit.
-                    return Ok((DocumentView::new(&path, current, parse(&content)?), false));
+                    return Ok((DocumentView::new(&path, current, existing), false));
                 }
                 (path, version, false)
             }
@@ -281,9 +285,13 @@ impl Docs {
                     .first()
                     .filter(|revision| revision.kind == "delete")
                     .ok_or(ApiError::NotFound)?;
-                let (Some(path), Some(last)) =
-                    (deletion.previous_path.clone(), deletion.previous_version)
-                else {
+                let (Some(path), Some(last)) = (
+                    deletion
+                        .previous_path
+                        .as_deref()
+                        .and_then(document::document_path),
+                    deletion.previous_version,
+                ) else {
                     return Err(ApiError::Internal);
                 };
                 let version = version.unwrap_or(last);
@@ -294,7 +302,9 @@ impl Docs {
                 {
                     return Err(not_a_version());
                 }
-                if repo::path_in_use(&repo, &path)? {
+                if repo::path_in_use(&repo, &path)?
+                    || repo::path_in_use(&repo, &document::header_path(&path))?
+                {
                     return Err(ApiError::Conflict(
                         "something is now at the document's original path".into(),
                     ));
@@ -305,10 +315,36 @@ impl Docs {
 
         let content = repo::blob(&repo, version).ok_or(ApiError::Internal)?;
         let mut document = parse(&content)?;
+        // A file other than markdown is read as it was in the commit that
+        // made that version.
+        let mut bytes = None;
+        if document.header.kind != "markdown" {
+            let held = found
+                .iter()
+                .find(|revision| revision.version == Some(version))
+                .and_then(|revision| {
+                    let there = document::document_path(revision.path.as_deref()?)?;
+                    repo::read_at(&repo, revision.commit, &there)
+                })
+                .ok_or(ApiError::Internal)?;
+            if document::is_text(&document.header.kind) {
+                document.body = String::from_utf8_lossy(&held).into_owned();
+            }
+            bytes = Some(held);
+        }
         document.header.updated = now();
         document.header.updated_by = actor.id.clone();
         document.header.updated_via = actor.via.clone();
-        let saved = self.save(&repo, actor, &path, &document, "restore", reason, false)?;
+        let saved = self.save(
+            &repo,
+            actor,
+            &path,
+            &document,
+            bytes.as_deref(),
+            "restore",
+            reason,
+            false,
+        )?;
         Ok((DocumentView::new(&path, saved, document), was_deleted))
     }
 
@@ -413,8 +449,11 @@ fn revision_view(repo: &Repository, found: &Found) -> Result<Revision, ApiError>
         title: found.title.clone(),
         reason: found.reason.clone(),
         merged: found.merged,
-        path: found.path.clone(),
-        previous_path: found.previous_path.clone(),
+        path: found.path.as_deref().and_then(document::document_path),
+        previous_path: found
+            .previous_path
+            .as_deref()
+            .and_then(document::document_path),
         version: found.version.map(|version| version.to_string()),
         previous_version: found.previous_version.map(|version| version.to_string()),
         diff,

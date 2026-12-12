@@ -5,8 +5,9 @@ import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Link, Problem } from "../Link";
 import { encodePath } from "../links";
+import { FileBody, ReplaceFile, TextBody } from "../FileView";
 import { MarkdownView } from "../MarkdownView";
-import { folderOf, stem } from "../names";
+import { folderOf, isTextKind, stem } from "../names";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Moved, type Summary } from "../types";
 
@@ -69,26 +70,37 @@ export function DocumentView({ id }: { id: string }) {
       </p>
       <Tags doc={doc} docUrl={docUrl} onChange={setData} />
       <p className="actions">
-        {canWrite(domain) && <Link to={`${base}/edit/${doc.id}`}>Edit</Link>}
+        {canWrite(domain) && isTextKind(doc.type) && <Link to={`${base}/edit/${doc.id}`}>Edit</Link>}
         <Link to={`${base}/history/${doc.id}`}>History</Link>
       </p>
       {notice && <p role="status">{notice}</p>}
       {problem && <Problem error={problem} />}
-      <MarkdownView source={doc.body} from={doc.path} onOpen={open} />
-      <section aria-label="Backlinks">
-        <h2>Linked from</h2>
-        {backlinks.data?.length ? (
-          <ul>
-            {backlinks.data.map((link) => (
-              <li key={link.id}>
-                <Link to={`${base}/doc/${link.id}`}>{link.title}</Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="meta">No other document links here.</p>
-        )}
-      </section>
+      {doc.type === "markdown" ? (
+        <MarkdownView source={doc.body} from={doc.path} onOpen={open} />
+      ) : isTextKind(doc.type) ? (
+        <TextBody doc={doc} />
+      ) : (
+        <FileBody doc={doc} docUrl={docUrl} />
+      )}
+      {canWrite(domain) && doc.type !== "markdown" && !isTextKind(doc.type) && (
+        <ReplaceFile doc={doc} docUrl={docUrl} onSaved={setData} />
+      )}
+      {doc.type === "markdown" && (
+        <section aria-label="Backlinks">
+          <h2>Linked from</h2>
+          {backlinks.data?.length ? (
+            <ul>
+              {backlinks.data.map((link) => (
+                <li key={link.id}>
+                  <Link to={`${base}/doc/${link.id}`}>{link.title}</Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="meta">No other document links here.</p>
+          )}
+        </section>
+      )}
       {canWrite(domain) && <Manage doc={doc} docUrl={docUrl} onMoved={setData} onNotice={setNotice} onChanged={changed} />}
     </article>
   );

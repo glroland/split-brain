@@ -12,7 +12,8 @@ pub const FORMAT_VERSION: i64 = 1;
 pub const STATUSES: [&str; 4] = ["unreviewed", "verified", "stale", "superseded"];
 
 /// Header fields the API owns. A user's own fields may not reuse them.
-const RESERVED: [&str; 11] = [
+const RESERVED: [&str; 12] = [
+    "file",
     "id",
     "type",
     "title",
@@ -26,6 +27,30 @@ const RESERVED: [&str; 11] = [
     "created_via",
 ];
 
+/// What the API knows about a stored file. Only documents other than
+/// markdown have it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileInfo {
+    pub media_type: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+impl FileInfo {
+    pub fn of(kind: &str, path: &str, content: &[u8]) -> Self {
+        use sha2::{Digest, Sha256};
+        let sha256 = Sha256::digest(content)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        Self {
+            media_type: media_type(kind, path).to_string(),
+            size: content.len() as u64,
+            sha256,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Header {
     pub id: String,
@@ -38,6 +63,8 @@ pub struct Header {
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<FileInfo>,
     pub created: String,
     pub created_by: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -58,8 +85,19 @@ pub struct Document {
 }
 
 impl Document {
+    /// A markdown file (a header between `---` lines, then the body), or a
+    /// companion file (the header alone, with no body).
     pub fn parse(text: &str) -> Result<Self, String> {
-        let rest = text.strip_prefix("---\n").ok_or("the file has no header")?;
+        let Some(rest) = text.strip_prefix("---\n") else {
+            let header: Header = serde_yaml_ng::from_str(text).map_err(|err| err.to_string())?;
+            if header.kind == "markdown" {
+                return Err("the file has no header".into());
+            }
+            return Ok(Self {
+                header,
+                body: String::new(),
+            });
+        };
         let (yaml, body) = if let Some(end) = rest.find("\n---\n") {
             (&rest[..=end], &rest[end + 5..])
         } else if let Some(yaml) = rest.strip_suffix("\n---") {
@@ -80,7 +118,11 @@ impl Document {
         // A header of strings, lists and the user's own values always
         // serialises.
         let yaml = serde_yaml_ng::to_string(&self.header).unwrap_or_default();
-        format!("---\n{yaml}---\n{}", self.body)
+        if self.header.kind == "markdown" {
+            format!("---\n{yaml}---\n{}", self.body)
+        } else {
+            yaml
+        }
     }
 }
 
@@ -184,7 +226,7 @@ pub fn clean_fields(
 }
 
 /// A path inside a domain's repository: relative, made of plain names, and
-/// naming a markdown file.
+/// not one reserved for companion files or for git.
 pub fn check_path(path: &str) -> Result<(), ApiError> {
     let bad = |why: &str| Err(ApiError::BadRequest(format!("the path {why}")));
     if path.is_empty() || path.len() > 400 {
@@ -200,7 +242,10 @@ pub fn check_path(path: &str) -> Result<(), ApiError> {
         if part.chars().any(char::is_control) || part.len() > 200 {
             return bad("has a name that is too long or has control characters");
         }
-        if part.eq_ignore_ascii_case(".git") || part.starts_with(".split-brain") {
+        // `.gitignore` and `.gitattributes` would change how git treats
+        // the other files.
+        let lower = part.to_lowercase();
+        if lower.starts_with(".git") || part.starts_with(".split-brain") {
             return bad("uses a reserved name");
         }
         if part.contains(':') {
@@ -212,10 +257,86 @@ pub fn check_path(path: &str) -> Result<(), ApiError> {
     if lower.ends_with(".meta.yaml") {
         return bad("uses a name reserved for companion files");
     }
-    if !lower.ends_with(".md") || lower == ".md" {
-        return bad("must name a markdown file ending in .md");
+    if lower == ".md" {
+        return bad("needs a name before .md");
     }
     Ok(())
+}
+
+// ----- types -----
+
+/// The suffix of a companion file's name.
+pub const COMPANION: &str = ".meta.yaml";
+
+/// The largest file the API accepts, in bytes.
+pub const MAX_FILE: usize = 25 * 1024 * 1024;
+
+/// A document's type, from its file name.
+pub fn kind_of(path: &str) -> &'static str {
+    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
+    match name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext)
+        .unwrap_or_default()
+    {
+        "md" => "markdown",
+        "txt" | "log" => "text",
+        "yaml" | "yml" => "yaml",
+        "json" => "json",
+        "csv" => "csv",
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "svg" => "image",
+        "pdf" => "pdf",
+        _ => "file",
+    }
+}
+
+/// Types whose content is UTF-8 text, edited and searched as the body.
+pub fn is_text(kind: &str) -> bool {
+    matches!(kind, "markdown" | "text" | "yaml" | "json" | "csv")
+}
+
+pub fn media_type(kind: &str, path: &str) -> &'static str {
+    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext)
+        .unwrap_or_default();
+    match (kind, ext) {
+        ("markdown", _) => "text/markdown",
+        ("text", _) => "text/plain",
+        ("yaml", _) => "application/yaml",
+        ("json", _) => "application/json",
+        ("csv", _) => "text/csv",
+        ("pdf", _) => "application/pdf",
+        ("image", "png") => "image/png",
+        ("image", "jpg" | "jpeg") => "image/jpeg",
+        ("image", "gif") => "image/gif",
+        ("image", "webp") => "image/webp",
+        ("image", "avif") => "image/avif",
+        ("image", "bmp") => "image/bmp",
+        ("image", "svg") => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The file that holds a document's header: the markdown file itself, or the
+/// companion beside any other file.
+pub fn header_path(path: &str) -> String {
+    if kind_of(path) == "markdown" {
+        path.to_string()
+    } else {
+        format!("{path}{COMPANION}")
+    }
+}
+
+/// The file a header file describes: the same path for markdown, and the
+/// path without the companion suffix for a companion. `None` if the path is
+/// neither.
+pub fn document_path(header_file: &str) -> Option<String> {
+    if let Some(path) = header_file.strip_suffix(COMPANION) {
+        return Some(path.to_string());
+    }
+    (kind_of(header_file) == "markdown").then(|| header_file.to_string())
 }
 
 // ----- merging headers -----
@@ -315,6 +436,7 @@ mod tests {
             tags: vec!["architecture".into()],
             status: None,
             source: None,
+            file: None,
             created: "2026-12-10T14:02:00Z".into(),
             created_by: "user:a".into(),
             created_via: None,
@@ -352,6 +474,46 @@ mod tests {
     }
 
     #[test]
+    fn a_companion_file_is_the_header_alone() {
+        let mut header = header();
+        header.kind = "image".into();
+        header.file = Some(FileInfo::of("image", "a.png", b"bytes"));
+        let document = Document {
+            header,
+            body: String::new(),
+        };
+        let text = document.render();
+        assert!(!text.starts_with("---"));
+        assert!(text.contains("media_type: image/png"));
+        assert_eq!(Document::parse(&text).unwrap(), document);
+    }
+
+    #[test]
+    fn the_type_comes_from_the_extension() {
+        for (path, kind) in [
+            ("a.md", "markdown"),
+            ("x/A.MD", "markdown"),
+            ("a.txt", "text"),
+            ("a.yml", "yaml"),
+            ("a.json", "json"),
+            ("a.csv", "csv"),
+            ("a.PNG", "image"),
+            ("a.svg", "image"),
+            ("a.pdf", "pdf"),
+            ("a.zip", "file"),
+            ("noextension", "file"),
+            ("v1.2/readme", "file"),
+        ] {
+            assert_eq!(kind_of(path), kind, "{path}");
+        }
+        assert_eq!(header_path("a.md"), "a.md");
+        assert_eq!(header_path("a.png"), "a.png.meta.yaml");
+        assert_eq!(document_path("a.png.meta.yaml").as_deref(), Some("a.png"));
+        assert_eq!(document_path("a.md").as_deref(), Some("a.md"));
+        assert_eq!(document_path("a.png"), None);
+    }
+
+    #[test]
     fn tags_are_lower_case_with_hyphens_and_no_repeats() {
         let tags = clean_tags(&["AI Agents".into(), "ai-agents".into(), " Work ".into()]).unwrap();
         assert_eq!(tags, ["ai-agents", "work"]);
@@ -359,8 +521,16 @@ mod tests {
     }
 
     #[test]
-    fn only_plain_relative_markdown_paths_are_accepted() {
-        for good in ["a.md", "notes/2026/idea.md", "A B/c d.MD"] {
+    fn only_plain_relative_paths_are_accepted() {
+        for good in [
+            "a.md",
+            "notes/2026/idea.md",
+            "A B/c d.MD",
+            "a.txt",
+            "plan.yaml",
+            "photo.JPG",
+            "no-extension",
+        ] {
             check_path(good).unwrap();
         }
         for bad in [
@@ -374,13 +544,14 @@ mod tests {
             ".git/config.md",
             "x/.GIT/a.md",
             "a\\b.md",
-            "a.txt",
             "a.meta.yaml",
             "a.md.meta.yaml",
             ".md",
             "a/\u{0}.md",
             ".split-brain-tmp-1.md",
             "c:/a.md",
+            ".gitattributes",
+            "notes/.gitignore",
         ] {
             assert!(check_path(bad).is_err(), "{bad:?}");
         }

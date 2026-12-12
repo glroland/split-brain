@@ -8,12 +8,12 @@ import { autosave } from "./Edit";
 
 // CodeMirror needs a real layout engine; a textarea stands in for it here.
 vi.mock("../Editor", () => ({
-  Editor: ({ ref, initialValue, onChange, onSave, findLinks }: any) => {
+  Editor: ({ ref, initialValue, onChange, onSave, findLinks, language }: any) => {
     const [text, setText] = useState(initialValue);
     useImperativeHandle(ref, () => ({ setValue: setText, format: (command: string) => setText(`${command}!`) }));
     return (
       <>
-        <textarea aria-label="Document text" value={text} onChange={(e) => (setText(e.target.value), onChange(e.target.value))} />
+        <textarea aria-label="Document text" data-language={language} value={text} onChange={(e) => (setText(e.target.value), onChange(e.target.value))} />
         <button type="button" onClick={onSave}>ctrl-s</button>
         <button type="button" onClick={async () => setText(JSON.stringify(await findLinks("oth")))}>find</button>
       </>
@@ -233,5 +233,32 @@ describe("Edit", () => {
     stubApi([{ ...work, role: "read" }], (call) => (call.method === "GET" && call.path === docPath ? original : undefined));
     render(<App auth={auth} />);
     expect(await screen.findByText(/can read this domain but not change it/)).toBeTruthy();
+  });
+
+  it("uses the markdown editor only for markdown", async () => {
+    const yaml = document(id, "a/app.yaml", "app", "name: widget\n", { type: "yaml", version: "v1" });
+    const calls = stubApi([work], (call) => {
+      if (call.path === docPath && call.method === "GET") return yaml;
+      if (call.path === docPath && call.method === "PUT") return { ...yaml, body: "name: gadget\n", version: "v2", merged: false };
+    });
+    render(<App auth={auth} />);
+    const box = await screen.findByLabelText("Document text");
+    expect(box.getAttribute("data-language")).toBe("plain");
+    // No visual view, formatting toolbar or preview.
+    expect(screen.queryByText("Visual")).toBeNull();
+    expect(screen.queryByText("Raw")).toBeNull();
+    expect(screen.queryByLabelText("Formatting")).toBeNull();
+    expect(screen.queryByLabelText("Preview")).toBeNull();
+    type("name: gadget\n");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+    expect(calls.find((call) => call.method === "PUT")!.body).toEqual({ body: "name: gadget\n" });
+  });
+
+  it("does not open a file that is not text in an editor", async () => {
+    const picture = document(id, "a/pic.png", "pic", "", { type: "image", file: { media_type: "image/png", size: 5, sha256: "x" } });
+    stubApi([work], (call) => (call.path === docPath && call.method === "GET" ? picture : undefined));
+    render(<App auth={auth} />);
+    expect(await screen.findByText(/This file cannot be edited here/)).toBeTruthy();
+    expect(screen.queryByLabelText("Document text")).toBeNull();
   });
 });

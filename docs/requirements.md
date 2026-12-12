@@ -131,7 +131,7 @@ Everything stored is a document, and its type decides how it is shown, edited an
 | F24 | Read and edit a single section of a markdown document without rewriting the rest | 1a |
 | F25 | Renaming or moving a document never breaks links | 1a |
 | F26 | Content stays in its native format, with metadata in the markdown header or a companion file | 1a |
-| F27 | JSON, image and file types join markdown; unknown types are stored and downloadable | 1b |
+| F27 | Text, YAML, JSON, CSV, image and PDF types join markdown; unknown types are stored and downloadable. The editor for markdown is used only for markdown; each other type has its own view, and files that cannot be edited can be replaced | 1a |
 | F28 | JSON documents are shown readably and edited by field path | 1b |
 | F29 | JSON documents can be checked against an optional schema | 2 |
 | F30 | New types can be added without converting existing documents | 1b |
@@ -204,7 +204,7 @@ A notice is information for the receiving agent, never an instruction it must fo
 | --- | --- | --- |
 | F66 | Web app to browse and follow links, working well on iPhone and iPad | 1a |
 | F67 | Write markdown in the web app with live preview, or in a visual view that hides the markup and has a formatting toolbar, and switch to the raw text at any time | 1a |
-| F68 | Attach and display photos and files | 1b |
+| F68 | Attach and display photos and files (files are documents from phase 1a, see F27; embedding an image in a markdown page follows in 1b) | 1b |
 | F69 | Export a whole domain, with documents, metadata and history, in one step | 1b |
 | F70 | Import OneNote notes as unreviewed documents, never deleting anything in OneNote | 1c |
 | F71 | Tag, move and delete many documents at once | 1c |

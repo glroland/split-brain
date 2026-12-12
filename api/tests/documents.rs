@@ -302,7 +302,7 @@ async fn paths_that_could_escape_or_clash_are_refused() {
         "/abs.md",
         ".git/config.md",
         "notes/.git/x.md",
-        "a.txt",
+        ".gitattributes",
         "a.meta.yaml",
         "a.md.meta.yaml",
         "a//b.md",

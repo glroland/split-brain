@@ -8,6 +8,7 @@ import { useLoad } from "../hooks";
 import { FormatBar } from "../FormatBar";
 import { Link, Problem } from "../Link";
 import { MarkdownView } from "../MarkdownView";
+import { isTextKind } from "../names";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Saved, type Summary } from "../types";
 
@@ -30,6 +31,14 @@ export function Edit({ id }: { id: string }) {
   if (!canWrite(domain)) return <p>You can read this domain but not change it.</p>;
   if (error) return <Problem error={error} />;
   if (!data) return <p role="status">Loading…</p>;
+  if (!isTextKind(data.type)) {
+    return (
+      <p>
+        This file cannot be edited here. <Link to={`/d/${domain.id}/doc/${data.id}`}>Back to the document</Link>, where
+        you can replace the file.
+      </p>
+    );
+  }
   return <Editing key={data.id} initial={data} docUrl={docUrl} />;
 }
 
@@ -42,6 +51,8 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   const [pane, setPane] = useState<"write" | "preview">("write");
   const [editorKey, setEditorKey] = useState(0);
   const [mode, setMode] = useState<EditorMode>("visual");
+  // The markdown editor, its toolbar and the preview are only for markdown.
+  const isMarkdown = initial.type === "markdown";
 
   const draftRef = useRef(draft);
   const version = useRef(initial.version);
@@ -195,10 +206,12 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
         <span role="status">{label[status.kind]}</span>{" "}
         <button type="button" onClick={() => void save()} disabled={status.kind === "conflict"}>Save</button>{" "}
         <button type="button" onClick={() => void done()} disabled={status.kind === "conflict"}>Done</button>{" "}
-        <span role="group" aria-label="View" className="modes">
-          <button type="button" aria-pressed={mode === "visual"} onClick={() => setMode("visual")}>Visual</button>
-          <button type="button" aria-pressed={mode === "raw"} onClick={() => setMode("raw")}>Raw</button>
-        </span>
+        {isMarkdown && (
+          <span role="group" aria-label="View" className="modes">
+            <button type="button" aria-pressed={mode === "visual"} onClick={() => setMode("visual")}>Visual</button>
+            <button type="button" aria-pressed={mode === "raw"} onClick={() => setMode("raw")}>Raw</button>
+          </span>
+        )}
       </p>
       {notice && <p role="status" className="notice">{notice}</p>}
       {status.kind === "error" && <Problem error={status.error} />}
@@ -206,25 +219,26 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
         <Conflict status={status} onChoose={resolve} />
       ) : (
         <>
-          {mode === "raw" && (
+          {isMarkdown && mode === "raw" && (
             <div className="tabs" role="tablist">
               <button type="button" role="tab" aria-selected={pane === "write"} onClick={() => setPane("write")}>Write</button>
               <button type="button" role="tab" aria-selected={pane === "preview"} onClick={() => setPane("preview")}>Preview</button>
             </div>
           )}
-          <FormatBar onFormat={(command) => editor.current?.format(command)} />
-          <div className="panes" data-pane={pane} data-mode={mode}>
+          {isMarkdown && <FormatBar onFormat={(command) => editor.current?.format(command)} />}
+          <div className="panes" data-pane={pane} data-mode={isMarkdown ? mode : "raw"}>
             <Editor
               key={editorKey}
               ref={editor}
               initialValue={draft}
               mode={mode}
+              language={isMarkdown ? "markdown" : "plain"}
               from={initial.path}
               onChange={change}
               onSave={() => void save()}
               findLinks={findLinks}
             />
-            {mode === "raw" && (
+            {isMarkdown && mode === "raw" && (
               <div className="preview" aria-label="Preview">
                 <MarkdownView source={preview} from={initial.path} />
               </div>

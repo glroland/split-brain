@@ -50,7 +50,10 @@ export interface DocumentFull {
   updated_by: string;
   updated_via: string | null;
   fields: Record<string, unknown>;
+  /** The text of a markdown or other text document; empty for the other types. */
   body: string;
+  /** Every type but markdown has its file's media type, size and checksum. */
+  file: { media_type: string; size: number; sha256: string } | null;
   version: string;
 }
 

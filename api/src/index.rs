@@ -5,7 +5,11 @@ use git2::{Oid, Repository};
 use rusqlite::{Connection, params_from_iter, types::Value};
 use serde::Serialize;
 
-use crate::{document::Document, error::ApiError, markdown, repo};
+use crate::{
+    document::{self, Document},
+    error::ApiError,
+    markdown, repo,
+};
 
 pub fn migrations() -> Vec<&'static str> {
     vec![
@@ -118,12 +122,14 @@ pub fn put(
             [&header.id, tag],
         )?;
     }
-    for link in markdown::links(&document.body) {
-        if let Some(target) = markdown::resolve(path, &link.target) {
-            conn.execute(
-                "INSERT OR IGNORE INTO links (source, target_path) VALUES (?1, ?2)",
-                [&header.id, &target],
-            )?;
+    if header.kind == "markdown" {
+        for link in markdown::links(&document.body) {
+            if let Some(target) = markdown::resolve(path, &link.target) {
+                conn.execute(
+                    "INSERT OR IGNORE INTO links (source, target_path) VALUES (?1, ?2)",
+                    [&header.id, &target],
+                )?;
+            }
         }
     }
     conn.execute(
@@ -150,14 +156,24 @@ pub fn rebuild(conn: &mut Connection, repo: &Repository, head: &str) -> Result<(
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM search", [])?;
     tx.execute("DELETE FROM documents", [])?;
-    for (path, version, content) in repo::markdown_files(repo)? {
+    for (file, version, content) in repo::header_files(repo)? {
+        let Some(path) = document::document_path(&file) else {
+            continue;
+        };
         match std::str::from_utf8(&content)
             .map_err(|err| err.to_string())
             .and_then(Document::parse)
         {
-            Ok(document) => put(&tx, &path, version, &document)?,
+            Ok(mut document) => {
+                // A text file's words are searched, so read them.
+                if document.header.kind != "markdown" && document::is_text(&document.header.kind) {
+                    let text = repo::read(repo, &path)?.map(|(_, bytes)| bytes);
+                    document.body = String::from_utf8_lossy(&text.unwrap_or_default()).into_owned();
+                }
+                put(&tx, &path, version, &document)?
+            }
             Err(err) => {
-                tracing::warn!("{path} is not a document and is left out of the index: {err}")
+                tracing::warn!("{file} is not a document and is left out of the index: {err}")
             }
         }
     }

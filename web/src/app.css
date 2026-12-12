@@ -418,6 +418,65 @@ label input {
   background: var(--surface);
 }
 
+/* Documents that are not markdown. */
+.plain {
+  overflow: auto;
+  max-height: 70vh;
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.csv {
+  overflow: auto;
+  max-height: 70vh;
+  margin: 1rem 0;
+}
+
+.csv table {
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.csv th,
+.csv td {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.csv th {
+  background: var(--surface-2);
+}
+
+.file .picture {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  margin: 1rem 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  object-fit: contain;
+}
+
+.replace {
+  display: block;
+  margin-top: 1.5rem;
+}
+
+.editor[data-language="plain"] .cm-content {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
 .markdown code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.9em;

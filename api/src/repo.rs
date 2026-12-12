@@ -85,8 +85,18 @@ pub fn blob(repo: &Repository, id: Oid) -> Option<Vec<u8>> {
     repo.find_blob(id).ok().map(|blob| blob.content().to_vec())
 }
 
-/// Every markdown file in the latest commit.
-pub fn markdown_files(repo: &Repository) -> Result<Vec<(String, Oid, Vec<u8>)>, ApiError> {
+/// A file as it was in a commit.
+pub fn read_at(repo: &Repository, commit: Oid, path: &str) -> Option<Vec<u8>> {
+    let tree = repo.find_commit(commit).ok()?.tree().ok()?;
+    let entry = tree.get_path(Path::new(path)).ok()?;
+    repo.find_blob(entry.id())
+        .ok()
+        .map(|blob| blob.content().to_vec())
+}
+
+/// Every file that holds a document's header in the latest commit: markdown
+/// files and companion files.
+pub fn header_files(repo: &Repository) -> Result<Vec<(String, Oid, Vec<u8>)>, ApiError> {
     let tree = head(repo)?.tree()?;
     let mut found = Vec::new();
     let mut failure = None;
@@ -94,7 +104,10 @@ pub fn markdown_files(repo: &Repository) -> Result<Vec<(String, Oid, Vec<u8>)>, 
         let Ok(name) = entry.name() else {
             return git2::TreeWalkResult::Ok;
         };
-        if entry.kind() == Some(ObjectType::Blob) && name.to_lowercase().ends_with(".md") {
+        let lower = name.to_lowercase();
+        if entry.kind() == Some(ObjectType::Blob)
+            && (lower.ends_with(".md") || lower.ends_with(crate::document::COMPANION))
+        {
             match repo.find_blob(entry.id()) {
                 Ok(blob) => {
                     found.push((format!("{dir}{name}"), entry.id(), blob.content().to_vec()))

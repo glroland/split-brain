@@ -5,7 +5,7 @@ import { encodePath } from "./links";
 import { folderOf, join, stem } from "./names";
 import { match, navigate, useLocation } from "./router";
 import { canWrite, type Folder, type Summary } from "./types";
-import { type UploadReport, uploadMarkdown } from "./upload";
+import { type UploadReport, uploadFiles } from "./upload";
 
 const toError = (failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure)));
 
@@ -103,7 +103,7 @@ export function Tree() {
     if (!writable || files.length === 0 || busy) return;
     setBusy(true);
     setReport(null);
-    const result = await uploadMarkdown(api, domain.id, folder, files);
+    const result = await uploadFiles(api, domain.id, folder, files);
     setBusy(false);
     setReport(result);
     if (result.created > 0) {
@@ -310,15 +310,14 @@ export function Tree() {
       {writable && (
         <p className="upload">
           <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
-            {busy ? "Adding…" : "Add markdown files"}
+            {busy ? "Adding…" : "Add files"}
           </button>
           <input
             ref={picker}
             type="file"
             multiple
             hidden
-            accept=".md,text/markdown"
-            aria-label="Markdown files"
+            aria-label="Files"
             onChange={(event) => {
               void send(into, Array.from(event.target.files ?? []));
               event.target.value = "";

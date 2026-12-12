@@ -60,26 +60,40 @@ describe("Tree", () => {
     expect(screen.getByLabelText("Document name")).toBeTruthy();
   });
 
-  it("adds dropped markdown files to the folder, named after the file", async () => {
+  it("adds dropped files to the folder, named after the file", async () => {
     const calls = stubApi([work], folders, (call) =>
       call.method === "POST" ? new Response(JSON.stringify(document(note, "projects/new.md", "new", "")), { status: 201 }) : undefined,
     );
     render(<App auth={auth} />);
     await ready();
-    drop(tree().getByText("📁 projects"), [markdown("Meeting Notes.md", "# Hello"), markdown("readme.txt", "no")]);
-    expect(await screen.findByText("readme.txt: only markdown files (.md) can be added")).toBeTruthy();
-    expect(screen.getByText("Added 1 document.")).toBeTruthy();
+    drop(tree().getByText("📁 projects"), [markdown("Meeting Notes.md", "# Hello"), new File(["bytes"], "floor plan.png", { type: "image/png" })]);
+    expect(await screen.findByText("Added 2 documents.")).toBeTruthy();
     const posts = calls.filter((call) => call.method === "POST");
-    expect(posts).toHaveLength(1);
+    expect(posts).toHaveLength(2);
+    // Markdown goes as text; any other file goes as its own bytes.
     expect(posts[0]!.path).toBe(`/domains/${work.id}/documents`);
     expect(posts[0]!.body).toEqual({ path: "projects/Meeting Notes.md", title: "Meeting Notes", body: "# Hello" });
+    expect(posts[1]!.path).toBe(`/domains/${work.id}/files`);
+    expect(posts[1]!.query.get("path")).toBe("projects/floor plan.png");
+    expect(posts[1]!.query.get("title")).toBe("floor plan");
+    expect(posts[1]!.headers["Content-Type"]).toBe("application/octet-stream");
+    expect(posts[1]!.body).toEqual({ file: "floor plan.png", size: 5 });
+  });
+
+  it("refuses markdown that is not UTF-8 text", async () => {
+    const calls = stubApi([work], folders);
+    render(<App auth={auth} />);
+    await ready();
+    drop(tree().getByText("📁 projects"), [new File([new Uint8Array([0xff, 0xfe, 0x00])], "bad.md")]);
+    expect(await screen.findByText("bad.md: it is not UTF-8 text")).toBeTruthy();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 
   it("adds files chosen with the button to the root", async () => {
     const calls = stubApi([work], folders, () => new Response(JSON.stringify(document(note, "a.md", "a", "")), { status: 201 }));
     render(<App auth={auth} />);
     await ready();
-    fireEvent.change(screen.getByLabelText("Markdown files"), { target: { files: [markdown("a.md", "x")] } });
+    fireEvent.change(screen.getByLabelText("Files"), { target: { files: [markdown("a.md", "x")] } });
     expect(await screen.findByText("Added 1 document.")).toBeTruthy();
     expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ path: "a.md", title: "a" });
   });
@@ -129,7 +143,7 @@ describe("Tree", () => {
     render(<App auth={auth} />);
     await ready();
     expect(screen.queryByLabelText("Rename top")).toBeNull();
-    expect(screen.queryByText("Add markdown files")).toBeNull();
+    expect(screen.queryByText("Add files")).toBeNull();
   });
 });
 
