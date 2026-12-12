@@ -389,6 +389,8 @@ Tests come in two parts:
 
 **Images** are always built for `linux/amd64`, including on a Mac with Apple silicon.
 
+**Jenkins:** `deploy/Jenkinsfile` builds both images with the module Makefiles (using Docker) and pushes them to the registry as `<version>` and `<version>-<build number>`. The registry host and project are job parameters and the registry login is a Jenkins credential with the ID `split-brain-registry`, so nothing environment-specific is committed. It does not run the tests.
+
 ## Build order
 
 Each step ends with something deployed and tested. Requirement numbers refer to the [requirements](requirements.md).

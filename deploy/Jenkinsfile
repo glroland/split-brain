@@ -1,0 +1,107 @@
+// Builds the linux/amd64 container images and pushes them to the registry.
+//
+// Point the Jenkins job at this file (Script Path: deploy/Jenkinsfile). Set
+// REGISTRY and PROJECT in the job's parameters, and create a "username with
+// password" credential for the registry whose ID matches REGISTRY_CREDENTIALS.
+// The repository is public, so none of these are committed.
+//
+// Each image is pushed as <version>, from the VERSION file (the tag the Helm
+// chart installs), and as <version>-<build number>, which is never reused.
+pipeline
+{
+   agent any
+
+   options
+   {
+      disableConcurrentBuilds()
+      buildDiscarder(logRotator(numToKeepStr: '3'))
+   }
+
+   parameters
+   {
+      string(name: 'REGISTRY', defaultValue: 'registry.example.com', description: 'Registry host')
+      string(name: 'PROJECT', defaultValue: 'split-brain', description: 'Organisation or project in the registry that holds the images')
+   }
+
+   environment
+   {
+      REGISTRY_CREDENTIALS = 'split-brain-registry'
+      ENGINE = 'docker'
+   }
+
+   stages
+   {
+      stage('Prepare')
+      {
+         steps
+         {
+            sh '''
+                    echo "PATH = ${PATH}"
+                '''
+
+            git branch: 'main',
+                url: 'https://github.com/glroland/split-brain.git'
+
+            script
+            {
+               if (params.REGISTRY == 'registry.example.com')
+               {
+                  error 'Set the REGISTRY parameter to the real registry host'
+               }
+               env.VERSION = readFile('VERSION').trim()
+               env.IMAGE_TAG = "${env.VERSION}-${env.BUILD_NUMBER}"
+            }
+         }
+      }
+
+      stage('Create Container Image for api')
+      {
+         steps
+         {
+            sh 'make -C api image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT'
+         }
+      }
+
+      stage('Create Container Image for web')
+      {
+         steps
+         {
+            sh 'make -C web image ENGINE=$ENGINE REGISTRY=$REGISTRY PROJECT=$PROJECT'
+         }
+      }
+
+      stage('Push images to registry')
+      {
+         steps
+         {
+            script
+            {
+               docker.withRegistry("https://${params.REGISTRY}/", env.REGISTRY_CREDENTIALS)
+               {
+                  for (image in ['split-brain-api', 'split-brain-web'])
+                  {
+                     def ref = "${params.REGISTRY}/${params.PROJECT}/${image}"
+                     sh "docker tag ${ref}:${env.VERSION} ${ref}:${env.IMAGE_TAG}"
+                     sh "docker push ${ref}:${env.VERSION}"
+                     sh "docker push ${ref}:${env.IMAGE_TAG}"
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   post
+   {
+      always
+      {
+         // Free the agent's disk; the images now live in the registry.
+         sh '''
+                 for image in split-brain-api split-brain-web
+                 do
+                     docker rmi "$REGISTRY/$PROJECT/$image:$VERSION" "$REGISTRY/$PROJECT/$image:$IMAGE_TAG" "$image:$VERSION" || true
+                 done
+             '''
+      }
+   }
+}
