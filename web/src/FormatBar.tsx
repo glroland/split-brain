@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { EditorHandle } from "./Editor";
 import type { MarkupCommand } from "./markup";
 
@@ -22,8 +22,9 @@ const buttons: [MarkupCommand | "|", string, string][] = [
   ["rule", "―", "Divider"],
 ];
 
-/** Buttons that add or remove markdown around the selection. */
-export function FormatBar({ onFormat }: { onFormat: (command: MarkupCommand) => void }) {
+/** Buttons that add or remove markdown around the selection, and add images. */
+export function FormatBar({ onFormat, onImages }: { onFormat: (command: MarkupCommand) => void; onImages?: (files: File[]) => void }) {
+  const picker = useRef<HTMLInputElement>(null);
   return (
     <div className="format" role="toolbar" aria-label="Formatting">
       {buttons.map(([command, shown, label], i) =>
@@ -42,6 +43,33 @@ export function FormatBar({ onFormat }: { onFormat: (command: MarkupCommand) => 
             {shown}
           </button>
         ),
+      )}
+      {onImages && (
+        <>
+          <span className="sep" aria-hidden="true" />
+          <button
+            type="button"
+            aria-label="Add image"
+            title="Add images"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => picker.current?.click()}
+          >
+            🖼
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            aria-label="Choose images"
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              event.target.value = "";
+              if (files.length) onImages(files);
+            }}
+          />
+        </>
       )}
     </div>
   );

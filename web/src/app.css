@@ -709,6 +709,30 @@ label input {
 .editor[data-mode="visual"] .sb-bullet { display: inline-block; width: 1em; font-weight: 700; }
 .editor[data-mode="visual"] .sb-check { margin: 0 0.4em 0 0; vertical-align: middle; width: 1em; height: 1em; cursor: pointer; }
 .editor[data-mode="visual"] .sb-done { text-decoration: line-through; opacity: 0.6; }
+.editor[data-mode="visual"] .sb-image-shown {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.editor .sb-img {
+  display: block;
+  max-width: 100%;
+  max-height: 24rem;
+  border-radius: 4px;
+}
+.markdown img.md-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.markdown .md-image-missing {
+  display: inline-block;
+  padding: 0 0.5em;
+  border-radius: 999px;
+  font-size: 0.9em;
+  background: var(--selected);
+}
 .editor[data-mode="visual"] .sb-image {
   display: inline-block;
   padding: 0 0.5em;

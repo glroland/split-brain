@@ -1055,9 +1055,6 @@ impl Docs {
                 "a document is already at that path".into(),
             ));
         }
-        if document.header.kind != "markdown" {
-            return self.move_file(&repo, actor, &path, new_path, document, reason);
-        }
         let now = now();
         let touched = |header: &mut Header| {
             header.updated = now.clone();
@@ -1087,6 +1084,20 @@ impl Docs {
                 let text = other_document.render();
                 others.push((other.path, other_document, text));
             }
+        }
+
+        // A file that is not markdown has no links of its own; the pages that
+        // embed it are fixed in the same commit.
+        if document.header.kind != "markdown" {
+            return self.move_file(
+                &repo,
+                actor,
+                (&path, new_path),
+                document,
+                reason,
+                others,
+                links_rewritten,
+            );
         }
 
         // The document itself keeps pointing at the same places from its new
@@ -1151,15 +1162,17 @@ impl Docs {
     }
 
     /// Moves a document that is not markdown: its file and its companion, as
-    /// they are. Nothing links to it, so nothing else changes.
+    /// they are, with the pages that embed it rewritten in the same commit.
+    #[allow(clippy::too_many_arguments)]
     fn move_file(
         &self,
         repo: &Repository,
         actor: &Actor,
-        path: &str,
-        new_path: &str,
+        (path, new_path): (&str, &str),
         document: Document,
         reason: Option<&str>,
+        others: Vec<(String, Document, String)>,
+        links_rewritten: usize,
     ) -> Result<Moved, ApiError> {
         let (old_header, new_header) =
             (document::header_path(path), document::header_path(new_path));
@@ -1174,30 +1187,43 @@ impl Docs {
             reason,
             merged: false,
         };
-        let commit = repo::commit(
-            repo,
-            &[
-                repo::Edit::Remove { path },
-                repo::Edit::Remove { path: &old_header },
-                repo::Edit::Write {
-                    path: new_path,
-                    content: &content,
-                },
-                repo::Edit::Write {
-                    path: &new_header,
-                    content: &header,
-                },
-            ],
-            &change,
-        )?;
+        let mut edits = vec![
+            repo::Edit::Remove { path },
+            repo::Edit::Remove { path: &old_header },
+            repo::Edit::Write {
+                path: new_path,
+                content: &content,
+            },
+            repo::Edit::Write {
+                path: &new_header,
+                content: &header,
+            },
+        ];
+        edits.extend(
+            others
+                .iter()
+                .map(|(other_path, _, text)| repo::Edit::Write {
+                    path: other_path,
+                    content: text.as_bytes(),
+                }),
+        );
+        let commit = repo::commit(repo, &edits, &change)?;
         let version = repo::read(repo, &new_header)?.ok_or(ApiError::Internal)?.0;
+        let mut versions = Vec::new();
+        for (other_path, _, _) in &others {
+            versions.push(repo::read(repo, other_path)?.ok_or(ApiError::Internal)?.0);
+        }
         self.record(repo, commit, &change, |conn| {
             index::remove(conn, &document.header.id)?;
-            index::put(conn, new_path, version, &document)
+            index::put(conn, new_path, version, &document)?;
+            for ((other_path, other_document, _), other_version) in others.iter().zip(&versions) {
+                index::put(conn, other_path, *other_version, other_document)?;
+            }
+            Ok(())
         })?;
         Ok(Moved {
             document: DocumentView::new(new_path, version, document),
-            links_rewritten: 0,
+            links_rewritten,
         })
     }
 

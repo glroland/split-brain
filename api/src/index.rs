@@ -47,6 +47,9 @@ pub fn migrations() -> Vec<&'static str> {
         // Folders made on their own, which hold no document yet.
         "CREATE TABLE folders (path TEXT PRIMARY KEY);
          DELETE FROM meta WHERE key = 'head';",
+        // Images and other files a page embeds are links too. The head is
+        // forgotten again so the references are found in the existing text.
+        "DELETE FROM meta WHERE key = 'head';",
     ]
 }
 
@@ -127,7 +130,7 @@ pub fn put(
     }
     if header.kind == "markdown" {
         for link in markdown::links(&document.body) {
-            if let Some(target) = markdown::resolve(path, &link.target) {
+            if let Some(target) = link.resolve(path) {
                 conn.execute(
                     "INSERT OR IGNORE INTO links (source, target_path) VALUES (?1, ?2)",
                     [&header.id, &target],

@@ -5,6 +5,12 @@
  * document holding the link.
  */
 export function resolveLink(from: string, href: string): { path: string; fragment: string } | null {
+  const found = resolveTarget(from, href);
+  return found && found.path.toLowerCase().endsWith(".md") ? found : null;
+}
+
+/** Like `resolveLink`, for a target of any type, such as an embedded image. */
+export function resolveTarget(from: string, href: string): { path: string; fragment: string } | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("/") || href.startsWith("#") || href.startsWith("//")) {
     return null;
   }
@@ -17,7 +23,6 @@ export function resolveLink(from: string, href: string): { path: string; fragmen
   } catch {
     return null;
   }
-  if (!decoded.toLowerCase().endsWith(".md")) return null;
   const parts = from.split("/").slice(0, -1);
   for (const part of decoded.split("/")) {
     if (part === "" || part === ".") continue;
@@ -26,7 +31,8 @@ export function resolveLink(from: string, href: string): { path: string; fragmen
       parts.pop();
     } else parts.push(part);
   }
-  return { path: parts.join("/"), fragment };
+  const path = parts.join("/");
+  return path ? { path, fragment } : null;
 }
 
 /** A relative link from one document path to another, for `[[` autocomplete. */

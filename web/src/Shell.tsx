@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readableOn } from "./colour";
-import { DomainContext, TreeContext, useDomain, useSession } from "./context";
+import { DomainContext, ImagesContext, TreeContext, useDomain, useSession } from "./context";
+import { createImageLoader } from "./images";
 import { Link } from "./Link";
 import { Logo } from "./Logo";
 import { match, navigate, useLocation } from "./router";
@@ -17,6 +18,14 @@ import { Upload } from "./screens/Upload";
 import { applyTheme, getTheme, type Theme } from "./theme";
 import { canWrite } from "./types";
 import { Tree } from "./Tree";
+
+/** One image loader for the domain on screen, which lets go of its pictures when the domain changes. */
+function Images({ domain, children }: { domain: string; children: React.ReactNode }) {
+  const { api } = useSession();
+  const loader = useMemo(() => createImageLoader(api, domain), [api, domain]);
+  useEffect(() => () => loader.dispose(), [loader]);
+  return <ImagesContext.Provider value={loader}>{children}</ImagesContext.Provider>;
+}
 
 export function Shell() {
   const { me, signOut } = useSession();
@@ -128,7 +137,9 @@ export function Shell() {
         </main>
       ) : domain ? (
         <DomainContext.Provider value={domain}>
-          <Workspace path={path} collapsed={collapsed} />
+          <Images domain={domain.id}>
+            <Workspace path={path} collapsed={collapsed} />
+          </Images>
         </DomainContext.Provider>
       ) : (
         <main>

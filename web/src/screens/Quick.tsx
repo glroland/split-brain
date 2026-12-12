@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "../Dialog";
-import { useDomain, useSession, useTree } from "../context";
+import { useDomain, useImages, useSession, useTree } from "../context";
 import { Editor, type EditorHandle } from "../Editor";
 import { FolderPicker } from "../FolderPicker";
 import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
 import { CodeBar, FormatBar } from "../FormatBar";
+import { addImages, loaderFor } from "../images";
 import { Problem } from "../Link";
 import { defaultTitle, isTableKind, isTextKind, join, kindOf, languageFor } from "../names";
 import { navigate, useLocation } from "../router";
@@ -109,6 +110,16 @@ export function Quick() {
   const isTable = isTableKind(kind) && csvView === "table";
   const problem = nameProblem(name);
   const ready = name.trim() !== "" && !problem;
+  // Images go in the folder chosen now, and are linked from where the page will be saved.
+  const images = useImages();
+  const page = join(folder, quickFile(name));
+  const loadImage = useMemo(() => loaderFor(images, page), [images, page]);
+  async function putImages(files: File[]): Promise<string> {
+    const done = await addImages(api, domain.id, page, files, images);
+    if (done.markdown) changed();
+    if (done.failed.length) setError(new Error(`Not added: ${done.failed.map((one) => `${one.name} (${one.reason})`).join(", ")}`));
+    return done.markdown;
+  }
 
   // Nothing is saved until asked to, so leaving with text typed is warned about.
   useEffect(() => {
@@ -215,7 +226,9 @@ export function Quick() {
         </p>
       )}
       {error && <Problem error={error} />}
-      {isMarkdown && <FormatBar onFormat={(command) => editor.current?.format(command)} />}
+      {isMarkdown && (
+        <FormatBar onFormat={(command) => editor.current?.format(command)} onImages={(files) => editor.current?.insertImages(files)} />
+      )}
       <CodeBar kind={kind} editor={editor} />
       {isTableKind(kind) && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
       {isTable ? (
@@ -231,6 +244,8 @@ export function Quick() {
             onChange={setBody}
             onSave={() => void save()}
             findLinks={async () => []}
+            loadImage={isMarkdown ? loadImage : undefined}
+            addImages={isMarkdown ? putImages : undefined}
           />
         </div>
       )}

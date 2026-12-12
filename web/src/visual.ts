@@ -1,5 +1,5 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { type EditorState, type Extension, type Range, StateField } from "@codemirror/state";
+import { type EditorState, type Extension, Facet, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 
 /**
@@ -50,19 +50,49 @@ class Check extends WidgetType {
   }
 }
 
-/** Images are not shown (attachments come later), so the alt text stands in for them. */
-class ImageChip extends WidgetType {
-  constructor(readonly alt: string) {
+/**
+ * How the editor gets an image to show: the address for a markdown target, or
+ * null when it is not an image in the domain (a web address, a missing file).
+ * Without one, or with null, the alt text stands in for the image.
+ */
+export const imageSource = Facet.define<(target: string) => Promise<string | null>, ((target: string) => Promise<string | null>) | undefined>({
+  combine: (sources) => sources[0],
+});
+
+/** An image shown in place of its markdown, or its alt text while it loads or when it cannot be. */
+class ImageWidget extends WidgetType {
+  constructor(
+    readonly alt: string,
+    readonly target: string,
+  ) {
     super();
   }
-  eq(other: ImageChip) {
-    return other.alt === this.alt;
+  eq(other: ImageWidget) {
+    return other.alt === this.alt && other.target === this.target;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const chip = document.createElement("span");
     chip.className = "sb-image";
     chip.textContent = `🖼 ${this.alt || "image"}`;
+    const load = view.state.facet(imageSource);
+    if (load && this.target) {
+      void load(this.target).then((url) => {
+        if (!url) return;
+        const image = document.createElement("img");
+        image.className = "sb-img";
+        image.alt = this.alt;
+        // The line grows once the picture has its size.
+        image.addEventListener("load", () => view.requestMeasure());
+        image.src = url;
+        chip.className = "sb-image-shown";
+        chip.replaceChildren(image);
+        view.requestMeasure();
+      });
+    }
     return chip;
+  }
+  ignoreEvent() {
+    return false;
   }
 }
 
@@ -148,7 +178,9 @@ function build(view: EditorView): { shown: DecorationSet; hidden: DecorationSet 
         } else if (name === "Image") {
           if (!touches(node.from, node.to)) {
             const alt = /^!\[([^\]]*)\]/.exec(state.sliceDoc(node.from, node.to))?.[1] ?? "";
-            hidden.push(Decoration.replace({ widget: new ImageChip(alt) }).range(node.from, node.to));
+            const url = node.node.getChild("URL");
+            const target = url ? state.sliceDoc(url.from, url.to) : "";
+            hidden.push(Decoration.replace({ widget: new ImageWidget(alt, target) }).range(node.from, node.to));
           }
           return false;
         }

@@ -20,7 +20,7 @@ import { formatJson, problemMarks } from "./lint";
 import { relativeLink } from "./links";
 import type { EditorLanguage } from "./names";
 import { applyMarkup, type MarkupCommand } from "./markup";
-import { visualMarkdown } from "./visual";
+import { imageSource, visualMarkdown } from "./visual";
 
 export type EditorMode = "visual" | "raw";
 
@@ -32,6 +32,8 @@ export interface EditorHandle {
   format(command: MarkupCommand): void;
   /** Puts the keyboard cursor in the text. */
   focus(): void;
+  /** Adds image files as documents beside the page and inserts the markdown that shows them, at the cursor. */
+  insertImages(files: File[]): void;
   /** Lays JSON out with indentation, as one change that can be undone. Answers why when the text is not JSON. */
   formatJson(): { error: string } | undefined;
 }
@@ -54,7 +56,13 @@ interface Props {
   onSave(): void;
   /** Documents that match what was typed after `[[`. */
   findLinks(query: string): Promise<LinkTarget[]>;
+  /** The address to show an image from, for a markdown target; null when it is not an image in the domain. */
+  loadImage?(target: string): Promise<string | null>;
+  /** Stores pasted or dropped images and answers the markdown that shows them. Without it, images are left to the browser. */
+  addImages?(files: File[]): Promise<string>;
 }
+
+const imagesIn = (list: FileList | null | undefined) => [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
 
 const escapeTitle = (title: string) => title.replace(/[[\]\\]/g, "\\$&");
 
@@ -85,14 +93,29 @@ function codeLanguage(kind: Exclude<EditorLanguage, "markdown" | "plain">): Exte
 }
 
 /** CodeMirror 6, with `[[` offering documents and inserting an ordinary link. */
-export function Editor({ ref, initialValue, mode, language = "markdown", from, onChange, onSave, findLinks }: Props) {
+export function Editor({ ref, initialValue, mode, language = "markdown", from, onChange, onSave, findLinks, loadImage, addImages }: Props) {
   const isMarkdown = language === "markdown";
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const style = useRef(new Compartment());
   const syntax = useRef(new Compartment());
-  const latest = useRef({ onChange, onSave, findLinks, from });
-  latest.current = { onChange, onSave, findLinks, from };
+  const latest = useRef({ onChange, onSave, findLinks, from, loadImage, addImages });
+  latest.current = { onChange, onSave, findLinks, from, loadImage, addImages };
+
+  /** Stores the images and puts their markdown in the text at `at`, or where the cursor is. */
+  const putImages = (files: File[], at?: number) => {
+    const current = view.current;
+    const add = latest.current.addImages;
+    if (!current || !add) return;
+    const position = at ?? current.state.selection.main.head;
+    void add(files).then((text) => {
+      if (!text || !view.current) return;
+      const here = Math.min(position, view.current.state.doc.length);
+      const lead = here > 0 && view.current.state.sliceDoc(here - 1, here) !== "\n" ? "\n\n" : "";
+      const insert = `${lead}${text}\n`;
+      view.current.dispatch({ changes: { from: here, insert }, selection: { anchor: here + insert.length } });
+    });
+  };
 
   useImperativeHandle(ref, () => ({
     setValue(text) {
@@ -102,6 +125,9 @@ export function Editor({ ref, initialValue, mode, language = "markdown", from, o
     },
     focus() {
       view.current?.focus();
+    },
+    insertImages(files) {
+      putImages(files);
     },
     formatJson() {
       const current = view.current;
@@ -165,6 +191,24 @@ export function Editor({ ref, initialValue, mode, language = "markdown", from, o
           history(),
           syntax.current.of(syntaxFor(language)),
           EditorView.lineWrapping,
+          imageSource.of((target) => latest.current.loadImage?.(target) ?? Promise.resolve(null)),
+          // Pasted and dropped images become documents beside the page.
+          EditorView.domEventHandlers({
+            paste(event) {
+              const files = imagesIn(event.clipboardData?.files);
+              if (!files.length || !latest.current.addImages) return false;
+              event.preventDefault();
+              putImages(files);
+              return true;
+            },
+            drop(event, editorView) {
+              const files = imagesIn(event.dataTransfer?.files);
+              if (!files.length || !latest.current.addImages) return false;
+              event.preventDefault();
+              putImages(files, editorView.posAtCoords({ x: event.clientX, y: event.clientY }) ?? undefined);
+              return true;
+            },
+          }),
           style.current.of(isMarkdown && mode === "visual" ? visualMarkdown : []),
           keymap.of([
             { key: "Mod-s", run: () => (latest.current.onSave(), true) },

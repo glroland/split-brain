@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { relativeLink, resolveLink } from "./links";
+import { relativeLink, resolveLink, resolveTarget } from "./links";
 import { renderMarkdown } from "./render";
 
 describe("renderMarkdown", () => {
@@ -19,6 +19,24 @@ describe("renderMarkdown", () => {
     expect(html).toContain('rel="noopener noreferrer"');
   });
 
+  it("leaves images of the domain for the viewer to fetch, and never loads any other", () => {
+    const html = renderMarkdown(
+      "![Plan](../photos/plan%20a.png \"The plan\") ![out](https://evil.example/p.png) ![d](data:image/png;base64,AAAA) ![up](../../../out.png)",
+      "notes/house.md",
+    );
+    expect(html).toContain('data-image-path="photos/plan a.png"');
+    expect(html).toContain('alt="Plan"');
+    expect(html).toContain('title="The plan"');
+    expect(html).not.toMatch(/\bsrc=/);
+    expect(html).not.toContain("evil.example/p.png\" alt");
+    // An outside image is only a link to follow on purpose.
+    expect(html).toContain('href="https://evil.example/p.png"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain("external, not loaded");
+    expect(html.match(/<img/g)).toHaveLength(1);
+    expect(html).toContain("md-image-missing");
+  });
+
   it("marks links to documents for the viewer to resolve", () => {
     const html = renderMarkdown("[x](../notes/b%20c.md#top) [y](#here)", "projects/house/a.md");
     expect(html).toContain('data-doc-path="projects/notes/b c.md"');
@@ -35,6 +53,17 @@ describe("resolveLink", () => {
     expect(resolveLink("a/b.md", "https://x.org/c.md")).toBeNull();
     expect(resolveLink("a/b.md", "c.png")).toBeNull();
     expect(resolveLink("a/b.md", "#h")).toBeNull();
+  });
+});
+
+describe("resolveTarget", () => {
+  it("resolves a relative target of any type inside the domain", () => {
+    expect(resolveTarget("a/b.md", "../img/p%20q.png")).toEqual({ path: "img/p q.png", fragment: "" });
+    expect(resolveTarget("a/b.md", "p.png#x")).toEqual({ path: "a/p.png", fragment: "#x" });
+    expect(resolveTarget("a/b.md", "../../p.png")).toBeNull();
+    expect(resolveTarget("a/b.md", "https://x.org/p.png")).toBeNull();
+    expect(resolveTarget("a/b.md", "data:image/png;base64,AA")).toBeNull();
+    expect(resolveTarget("a/b.md", "/p.png")).toBeNull();
   });
 });
 

@@ -8,9 +8,9 @@ import { autosave } from "./Edit";
 
 // CodeMirror needs a real layout engine; a textarea stands in for it here.
 vi.mock("../Editor", () => ({
-  Editor: ({ ref, initialValue, onChange, onSave, findLinks, language }: any) => {
+  Editor: ({ ref, initialValue, onChange, onSave, findLinks, language, addImages }: any) => {
     const [text, setText] = useState(initialValue);
-    useImperativeHandle(ref, () => ({ setValue: setText, formatJson: () => (text.includes("bad") ? { error: "Unexpected token" } : (setText("{\n  \"a\": 1\n}\n"), onChange("{\n  \"a\": 1\n}\n"), undefined)), format: (command: string) => setText(`${command}!`) }));
+    useImperativeHandle(ref, () => ({ setValue: setText, formatJson: () => (text.includes("bad") ? { error: "Unexpected token" } : (setText("{\n  \"a\": 1\n}\n"), onChange("{\n  \"a\": 1\n}\n"), undefined)), format: (command: string) => setText(`${command}!`), insertImages: async (files: File[]) => { const added = await addImages(files); setText((now: string) => `${now}\n${added}`); } }));
     return (
       <>
         <textarea aria-label="Document text" data-language={language} value={text} onChange={(e) => (setText(e.target.value), onChange(e.target.value))} />
@@ -53,6 +53,24 @@ describe("Edit", () => {
     type("changed again");
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2));
     expect(calls.filter((c) => c.method === "PUT")[1]!.headers["If-Match"]).toBe('"v2"');
+  });
+
+  it("stores images chosen with the toolbar beside the page and adds the markdown for them", async () => {
+    const calls = stubApi([work], (call) => {
+      if (call.method === "GET" && call.path === docPath) return original;
+      if (call.method === "POST" && call.path === `/domains/${work.id}/files`) {
+        return Response.json(document("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", call.query.get("path")!, "plan", "", { type: "image" }), { status: 201 });
+      }
+    });
+    render(<App auth={auth} />);
+    await screen.findByLabelText("Document text");
+    const pick = screen.getByLabelText("Choose images");
+    fireEvent.change(pick, { target: { files: [new File([new Uint8Array([1, 2])], "Floor plan.png", { type: "image/png" })] } });
+    await waitFor(() => expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toContain("![Floor plan](Floor%20plan.png)"));
+    const post = calls.find((call) => call.method === "POST")!;
+    // Beside the page, which is in folder a/.
+    expect(post.query.get("path")).toBe("a/Floor plan.png");
+    expect(post.body).toMatchObject({ size: 2 });
   });
 
   it("shows a live preview", async () => {

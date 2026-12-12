@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Api } from "./api";
+import type { ImageLoader } from "./images";
 import type { Domain, Me } from "./types";
 
 export interface Session {
@@ -25,6 +26,15 @@ export function useDomain(): Domain {
   const domain = useContext(DomainContext);
   if (!domain) throw new Error("no domain");
   return domain;
+}
+
+/** Fetches the images of the domain on screen. */
+export const ImagesContext = createContext<ImageLoader | null>(null);
+
+export function useImages(): ImageLoader {
+  const images = useContext(ImagesContext);
+  if (!images) throw new Error("no images");
+  return images;
 }
 
 /** How the folder tree and the screens keep each other current. */

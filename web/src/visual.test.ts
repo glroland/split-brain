@@ -2,9 +2,9 @@
 import { markdown } from "@codemirror/lang-markdown";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./layoutStub";
-import { visualMarkdown } from "./visual";
+import { imageSource, visualMarkdown } from "./visual";
 
 let view: EditorView | undefined;
 afterEach(() => view?.destroy());
@@ -64,5 +64,35 @@ describe("visual markdown, richer parts", () => {
   it("shows a table as written while the cursor is in it", () => {
     shown(doc, doc.indexOf("**a**"));
     expect(view!.contentDOM.querySelector("table")).toBeNull();
+  });
+});
+
+describe("images in the visual view", () => {
+  async function render(doc: string, load?: (target: string) => Promise<string | null>) {
+    view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({ doc, extensions: [markdown(), visualMarkdown, ...(load ? [imageSource.of(load)] : [])] }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return view.contentDOM;
+  }
+
+  it("shows the alt text when there is nothing to load the image from", async () => {
+    const dom = await render("before ![The plan](plan.png) after");
+    expect(dom.querySelector("img.sb-img")).toBeNull();
+    expect(dom.textContent).toContain("🖼 The plan");
+    expect(dom.textContent).not.toContain("plan.png");
+  });
+
+  it("swaps in the image once it is loaded, and leaves the text alone", async () => {
+    const load = vi.fn(async (target: string) => (target === "plan.png" ? "blob:plan" : null));
+    const dom = await render("![The plan](plan.png) ![out](https://x.example/o.png)", load);
+    expect(load).toHaveBeenCalledWith("plan.png");
+    const image = dom.querySelector("img.sb-img") as HTMLImageElement;
+    expect(image.getAttribute("src")).toBe("blob:plan");
+    expect(image.alt).toBe("The plan");
+    // The one that is not in the domain keeps its chip.
+    expect(dom.textContent).toContain("🖼 out");
+    expect(view!.state.doc.toString()).toBe("![The plan](plan.png) ![out](https://x.example/o.png)");
   });
 });

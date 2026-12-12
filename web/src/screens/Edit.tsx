@@ -1,11 +1,12 @@
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { actorLabel } from "../format";
 import { ApiError, loadPage } from "../api";
-import { useDomain, useSession } from "../context";
+import { useDomain, useImages, useSession, useTree } from "../context";
 import { lineDiff } from "../diff";
 import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
 import { Editor, type EditorHandle, type EditorMode, type LinkTarget } from "../Editor";
 import { useLoad } from "../hooks";
+import { addImages, loaderFor } from "../images";
 import { CodeBar, FormatBar } from "../FormatBar";
 import { Link, Problem } from "../Link";
 import { MarkdownView } from "../MarkdownView";
@@ -49,6 +50,9 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   const [draft, setDraft] = useState(initial.body);
   const [status, setStatus] = useState<Status>({ kind: "saved" });
   const [notice, setNotice] = useState<string>();
+  const images = useImages();
+  const tree = useTree();
+  const loadImage = useMemo(() => loaderFor(images, initial.path), [images, initial.path]);
   const [pane, setPane] = useState<"write" | "preview">("write");
   const [editorKey, setEditorKey] = useState(0);
   const [mode, setMode] = useState<EditorMode>("visual");
@@ -64,6 +68,15 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   const stopped = useRef(false); // a conflict is open: nothing is saved until it is settled
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editor = useRef<EditorHandle>(null);
+
+  /** Stores pasted, dropped or chosen images beside the page, and answers the markdown for them. */
+  async function putImages(files: File[]): Promise<string> {
+    const done = await addImages(api, domain.id, initial.path, files, images);
+    if (done.markdown) tree.changed();
+    if (done.failed.length)
+      setNotice(`Not added: ${done.failed.map((one) => `${one.name} (${one.reason})`).join(", ")}`);
+    return done.markdown;
+  }
 
   const change = useCallback((next: string) => {
     draftRef.current = next;
@@ -229,7 +242,9 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
               <button type="button" role="tab" aria-selected={pane === "preview"} onClick={() => setPane("preview")}>Preview</button>
             </div>
           )}
-          {isMarkdown && <FormatBar onFormat={(command) => editor.current?.format(command)} />}
+          {isMarkdown && (
+            <FormatBar onFormat={(command) => editor.current?.format(command)} onImages={(files) => editor.current?.insertImages(files)} />
+          )}
           <CodeBar kind={initial.type} editor={editor} />
           {isTable ? (
             <CsvTable value={draft} onChange={change} delimiter={initial.type === "tsv" ? "\t" : ","} />
@@ -245,6 +260,8 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
                 onChange={change}
                 onSave={() => void save()}
                 findLinks={findLinks}
+                loadImage={isMarkdown ? loadImage : undefined}
+                addImages={isMarkdown ? putImages : undefined}
               />
               {isMarkdown && mode === "raw" && (
                 <div className="preview" aria-label="Preview">

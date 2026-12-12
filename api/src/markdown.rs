@@ -153,12 +153,28 @@ pub fn replace_section(body: &str, path: &str, content: &str) -> Option<String> 
 
 // ----- links -----
 
-/// A link `[text](target)`, with the byte range of the target in the body.
+/// A link `[text](target)` or an image `![alt](target)`, with the byte range
+/// of the target in the body.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
     pub start: usize,
     pub end: usize,
     pub target: String,
+    /// An embedded image or file rather than a link to a page.
+    pub image: bool,
+}
+
+impl Link {
+    /// The domain path this points at, if it is a relative path that stays
+    /// inside the domain. A page link must lead to a markdown file; an image
+    /// may lead to any document.
+    pub fn resolve(&self, source: &str) -> Option<String> {
+        if self.image {
+            resolve_path(source, &self.target)
+        } else {
+            resolve(source, &self.target)
+        }
+    }
 }
 
 /// Blanks out inline code, keeping every byte offset.
@@ -210,9 +226,7 @@ pub fn links(body: &str) -> Vec<Link> {
             let Some(open) = masked[..close].iter().rposition(|b| *b == b'[') else {
                 continue;
             };
-            if open > 0 && masked[open - 1] == b'!' {
-                continue;
-            }
+            let image = open > 0 && masked[open - 1] == b'!';
             let (start, end) = if masked.get(from) == Some(&b'<') {
                 match masked[from + 1..].iter().position(|b| *b == b'>') {
                     Some(length) => (from + 1, from + 1 + length),
@@ -246,6 +260,7 @@ pub fn links(body: &str) -> Vec<Link> {
                     start: offset + start,
                     end: offset + end,
                     target: line[start..end].to_string(),
+                    image,
                 });
             }
             from = end;
@@ -311,6 +326,12 @@ fn has_scheme(path: &str) -> bool {
 /// The domain path a link points at, if it is a relative link to a markdown
 /// file that stays inside the domain.
 pub fn resolve(source: &str, target: &str) -> Option<String> {
+    resolve_path(source, target).filter(|path| path.to_lowercase().ends_with(".md"))
+}
+
+/// The domain path a relative target points at, of any type, if it stays
+/// inside the domain.
+pub fn resolve_path(source: &str, target: &str) -> Option<String> {
     let (path, _) = split_suffix(target);
     if path.is_empty() || path.starts_with('/') || has_scheme(path) {
         return None;
@@ -328,7 +349,7 @@ pub fn resolve(source: &str, target: &str) -> Option<String> {
         }
     }
     let resolved = parts.join("/");
-    resolved.to_lowercase().ends_with(".md").then_some(resolved)
+    (!resolved.is_empty()).then_some(resolved)
 }
 
 /// The link text that leads from one file to another.
@@ -367,7 +388,7 @@ pub fn rewrite_links(
     let mut last = 0;
     let mut count = 0;
     for link in links(body) {
-        let Some(resolved) = resolve(old_source, &link.target) else {
+        let Some(resolved) = link.resolve(old_source) else {
             continue;
         };
         let target = if resolved == moved.0 {
@@ -454,7 +475,7 @@ mod tests {
     }
 
     #[test]
-    fn links_are_found_outside_code_and_images() {
+    fn links_are_found_outside_code() {
         let body = "See [a](a.md) and [b](../b.md#top), ![pic](p.png)\n\
                     `[code](c.md)` and ``x ` [d](d.md)`` and [e](<my file.md>)\n\
                     ```\n[f](f.md)\n```\n\
@@ -464,14 +485,52 @@ mod tests {
             [
                 "a.md",
                 "../b.md#top",
+                "p.png",
                 "my file.md",
                 "https://example.com/x.md",
                 "dir/(x).md",
                 "a.md"
             ]
         );
-        let link = &links(body)[0];
-        assert_eq!(&body[link.start..link.end], "a.md");
+        let all = links(body);
+        assert_eq!(&body[all[0].start..all[0].end], "a.md");
+        assert_eq!(
+            all.iter().map(|link| link.image).collect::<Vec<_>>(),
+            [false, false, true, false, false, false, false]
+        );
+    }
+
+    #[test]
+    fn an_image_may_point_at_any_document_but_a_page_link_only_at_markdown() {
+        let body = "![plan](img/plan.png) [pic](img/plan.png) ![web](https://x.example/a.png) ![up](../../out.png)\n";
+        let found: Vec<Option<String>> = links(body)
+            .iter()
+            .map(|link| link.resolve("notes/a.md"))
+            .collect();
+        assert_eq!(
+            found,
+            [Some("notes/img/plan.png".to_string()), None, None, None]
+        );
+    }
+
+    #[test]
+    fn a_move_rewrites_the_images_it_breaks_and_the_images_of_a_moved_page() {
+        let body = "![plan](old/plan.png \"Plan\") text ![other](o.png)\n";
+        let (rewritten, count) =
+            rewrite_links(body, ("a.md", "a.md"), ("old/plan.png", "new/plan.png")).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(
+            rewritten,
+            "![plan](new/plan.png \"Plan\") text ![other](o.png)\n"
+        );
+        let (rewritten, count) = rewrite_links(
+            "![x](pic.png) [y](b.md)\n",
+            ("one/a.md", "two/a.md"),
+            ("one/a.md", "two/a.md"),
+        )
+        .unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(rewritten, "![x](../one/pic.png) [y](../one/b.md)\n");
     }
 
     #[test]

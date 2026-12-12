@@ -1228,7 +1228,7 @@ impl SplitBrain {
     }
 
     #[tool(
-        description = "Create a document. New documents are `unreviewed` unless you set a status, so a person can check them. Returns its id and `version`. Fails if something is already at the path, unless what is there is exactly what you asked for (a repeated call), which is returned with `already_existed`. If the text looks like it holds a password or key you are warned and nothing is saved.",
+        description = "Create a document. New documents are `unreviewed` unless you set a status, so a person can check them. Returns its id and `version`. Fails if something is already at the path, unless what is there is exactly what you asked for (a repeated call), which is returned with `already_existed`. If the text looks like it holds a password or key you are warned and nothing is saved. An image is embedded with `![alt](relative/path.png)` once it has been added with upload_file.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -1262,7 +1262,7 @@ impl SplitBrain {
     }
 
     #[tool(
-        description = "Add a file that is not text, such as an image or a PDF, as a new document, from its base64 bytes (up to 10 MiB). The extension sets the type. Text documents are created with create_document. Fails if something is already at the path; repeating an upload that went through returns the existing document.",
+        description = "Add a file that is not text, such as an image or a PDF, as a new document, from its base64 bytes (up to 10 MiB). The extension sets the type. To show an image in a markdown page, upload it first (beside the page is usual), then write `![alt](relative/path.png)` in the page's text. Text documents are created with create_document. Fails if something is already at the path; repeating an upload that went through returns the existing document.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
