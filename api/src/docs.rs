@@ -358,6 +358,18 @@ impl Docs {
             .await
     }
 
+    /// Makes an empty folder, which lasts until it is deleted.
+    pub async fn create_folder(&self, actor: Actor, path: String) -> Result<(), ApiError> {
+        self.run(move |docs| docs.folder_now(&actor, &path, true))
+            .await
+    }
+
+    /// Deletes a folder made on its own; the documents in it are not touched.
+    pub async fn delete_folder(&self, actor: Actor, path: String) -> Result<(), ApiError> {
+        self.run(move |docs| docs.folder_now(&actor, &path, false))
+            .await
+    }
+
     pub async fn change_tags(
         &self,
         actor: Actor,
@@ -463,6 +475,17 @@ impl Docs {
                 let rows = statement.query_map([&prefix], index::summary)?;
                 let mut folders: Vec<String> = Vec::new();
                 let mut documents = Vec::new();
+                let mut marked = conn.prepare(
+                    "SELECT path FROM folders
+                     WHERE substr(path, 1, length(?1)) = ?1 ORDER BY path",
+                )?;
+                for row in marked.query_map([&prefix], |row| row.get::<_, String>(0))? {
+                    let row = row?;
+                    let name = row[prefix.len()..].split('/').next().unwrap_or_default();
+                    if !folders.iter().any(|known| known == name) {
+                        folders.push(name.to_string());
+                    }
+                }
                 for row in rows {
                     let row = row?;
                     let rest = &row.path[prefix.len()..];
@@ -475,6 +498,7 @@ impl Docs {
                         None => documents.push(row),
                     }
                 }
+                folders.sort();
                 Ok(Folder {
                     path,
                     folders,
@@ -1174,6 +1198,51 @@ impl Docs {
         changed.header.updated_via = actor.via.clone();
         let version = self.save(&repo, actor, &path, &changed, None, "tags", reason, false)?;
         Ok(DocumentView::new(&path, version, changed))
+    }
+
+    fn folder_now(&self, actor: &Actor, path: &str, create: bool) -> Result<(), ApiError> {
+        let _guard = lock(&self.write);
+        let repo = self.repo()?;
+        let marker = format!("{path}/{}", repo::FOLDER_MARKER);
+        if create {
+            if repo::path_in_use(&repo, path)? {
+                return Err(ApiError::Conflict(format!("{path} already exists")));
+            }
+        } else if repo::read(&repo, &marker)?.is_none() {
+            return Err(ApiError::NotFound);
+        }
+        let change = Change {
+            actor: &actor.id,
+            via: actor.via.as_deref(),
+            document: "",
+            kind: if create { "folder" } else { "unfolder" },
+            title: path,
+            reason: None,
+            merged: false,
+        };
+        let edit = if create {
+            repo::Edit::Write {
+                path: &marker,
+                content: b"This file keeps an empty folder in the repository.\n",
+            }
+        } else {
+            repo::Edit::Remove { path: &marker }
+        };
+        repo::commit(&repo, &[edit], &change)?;
+        let mut conn = self.index.lock_blocking();
+        let tx = conn.transaction()?;
+        if create {
+            tx.execute("INSERT OR IGNORE INTO folders (path) VALUES (?1)", [path])?;
+        } else {
+            tx.execute("DELETE FROM folders WHERE path = ?1", [path])?;
+        }
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES ('head', ?1)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [repo::head(&repo)?.id().to_string()],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     fn delete_now(

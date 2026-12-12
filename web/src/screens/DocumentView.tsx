@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError } from "../api";
+import { moveDocument } from "../documentActions";
 import { useDomain, useSession, useTree } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
@@ -7,9 +8,9 @@ import { Link, Problem } from "../Link";
 import { encodePath } from "../links";
 import { FileBody, ReplaceFile, TextBody } from "../FileView";
 import { MarkdownView } from "../MarkdownView";
-import { folderOf, isTextKind, stem } from "../names";
+import { folderOf, isTextKind } from "../names";
 import { navigate } from "../router";
-import { canWrite, type DocumentFull, type Moved, type Summary } from "../types";
+import { canWrite, type DocumentFull, type Summary } from "../types";
 
 export function DocumentView({ id }: { id: string }) {
   const { api, me } = useSession();
@@ -175,28 +176,10 @@ function Manage({
     setError(undefined);
     try {
       if (mode === "move") {
-        const { data } = await api.request<Moved>("POST", `${docUrl}/move`, {
-          version: doc.version,
-          body: { path, reason: reason || undefined },
-        });
-        let moved = data;
-        let said = "Moved.";
-        // A name that matched its file keeps matching it; a renamed one stays as renamed.
-        if (doc.title === stem(doc.path) && stem(data.path) !== data.title) {
-          try {
-            const named = await api.request<DocumentFull>("PUT", docUrl, { version: data.version, body: { title: stem(data.path) } });
-            moved = { ...data, title: named.data.title, version: named.data.version };
-          } catch {
-            said = "Moved, but the name could not follow the new file name. Rename it from the tree.";
-          }
-        }
+        const { doc: moved, said } = await moveDocument(api, domain.id, doc, path, reason);
         onMoved(moved);
         onChanged();
-        onNotice(
-          data.links_rewritten > 0
-            ? `${said} ${data.links_rewritten} link${data.links_rewritten === 1 ? "" : "s"} rewritten.`
-            : said,
-        );
+        onNotice(said);
         setMode(null);
       } else {
         await api.request("DELETE", docUrl, { version: doc.version, query: { reason } });

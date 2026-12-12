@@ -1,13 +1,32 @@
-import { type DragEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { NewDocumentDialog, NewFolderDialog } from "./CreateDialogs";
+import { MoveDialog, PropertiesDialog, TrashDocumentDialog, TrashFolderDialog } from "./TreeDialogs";
 import { useDomain, useSession, useTree } from "./context";
 import { Problem } from "./Link";
 import { encodePath } from "./links";
-import { folderOf, join, stem } from "./names";
+import { folderOf, isTextKind, join, stem } from "./names";
 import { match, navigate, useLocation } from "./router";
 import { canWrite, type Folder, type Summary } from "./types";
 import { type UploadReport, uploadFiles } from "./upload";
 
+/** Drops absent entries, and any divider at an end or next to another. */
+function tidy(items: (MenuItem | null | false)[]): (MenuItem | null)[] {
+  const kept = items.filter((item): item is MenuItem | null => item !== false);
+  return kept.filter((item, i) => !(item === null && (i === 0 || i === kept.length - 1 || kept[i - 1] === null)));
+}
+
 const toError = (failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure)));
+
+type Target = { folder: string } | { doc: Summary };
+
+type Dialog =
+  | { kind: "new-document"; folder: string }
+  | { kind: "new-folder"; folder: string }
+  | { kind: "move"; doc: Summary }
+  | { kind: "trash-document"; doc: Summary }
+  | { kind: "trash-folder"; folder: string }
+  | { kind: "properties"; target: Target };
 
 function carriesFiles(event: Event): boolean {
   return Array.from((event as globalThis.DragEvent).dataTransfer?.types ?? []).includes("Files");
@@ -37,6 +56,10 @@ export function Tree() {
   const [busy, setBusy] = useState(false);
   const tree = useRef<HTMLUListElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const pickInto = useRef<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   const load = useCallback(
     async (path: string) => {
@@ -149,8 +172,93 @@ export function Tree() {
         }
       : {};
 
+  const copy = (text: string) => void navigator.clipboard?.writeText(text).catch(() => undefined);
+
+  function menuItems(target: Target): (MenuItem | null)[] {
+    if ("doc" in target) {
+      const doc = target.doc;
+      return tidy([
+        { label: "View", onSelect: () => navigate(`${base}/doc/${doc.id}`) },
+        writable && isTextKind(doc.type) && { label: "Edit", onSelect: () => navigate(`${base}/edit/${doc.id}`) },
+        { label: "History", onSelect: () => navigate(`${base}/history/${doc.id}`) },
+        null,
+        writable && { label: "Rename", onSelect: () => setRenaming(doc.id) },
+        writable && { label: "Move…", onSelect: () => setDialog({ kind: "move", doc }) },
+        { label: "Copy path", onSelect: () => copy(doc.path) },
+        null,
+        writable && { label: "Move to trash…", danger: true, onSelect: () => setDialog({ kind: "trash-document", doc }) },
+        null,
+        { label: "Properties", onSelect: () => setDialog({ kind: "properties", target }) },
+      ]);
+    }
+    const folder = target.folder;
+    return tidy([
+      {
+        label: "Open",
+        onSelect: () => {
+          setExpanded((now) => new Set(now).add(folder));
+          navigate(`${base}/browse/${encodePath(folder)}`);
+        },
+      },
+      null,
+      writable && { label: "New document…", onSelect: () => setDialog({ kind: "new-document", folder }) },
+      writable && { label: "New folder…", onSelect: () => setDialog({ kind: "new-folder", folder }) },
+      writable && {
+        label: "Add files…",
+        onSelect: () => {
+          pickInto.current = folder;
+          picker.current?.click();
+        },
+      },
+      null,
+      { label: expanded.has(folder) ? "Collapse" : "Expand", onSelect: () => toggle(folder) },
+      folder !== "" && { label: "Copy path", onSelect: () => copy(folder) },
+      null,
+      writable && folder !== "" && { label: "Move to trash…", danger: true, onSelect: () => setDialog({ kind: "trash-folder", folder }) },
+      null,
+      { label: "Properties", onSelect: () => setDialog({ kind: "properties", target }) },
+    ]);
+  }
+
+  /** Right click on a row opens its menu at the pointer. */
+  const menuProps = (target: Target, key: string) => ({
+    onContextMenu: (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setFocus(key);
+      setMenu({ x: event.clientX, y: event.clientY, target });
+    },
+  });
+
+  const actionsButton = (target: Target, key: string, name: string) => (
+    <button
+      type="button"
+      className="row-action"
+      tabIndex={-1}
+      aria-label={`Actions for ${name}`}
+      aria-haspopup="menu"
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        setFocus(key);
+        setMenu({ x: box.left, y: box.bottom, target });
+      }}
+    >
+      ⋯
+    </button>
+  );
+
   function onKeyDown(event: KeyboardEvent) {
     if (event.target instanceof HTMLInputElement) return;
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      const item = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+      if (!item) return;
+      event.preventDefault();
+      const box = (item.querySelector(".row") ?? item).getBoundingClientRect();
+      const doc = item.dataset.doc ? Object.values(nodes).flatMap((node) => node.documents).find((one) => one.id === item.dataset.doc) : undefined;
+      const target: Target | undefined = doc ? { doc } : item.dataset.folder !== undefined ? { folder: item.dataset.folder } : undefined;
+      if (target) setMenu({ x: box.left + 24, y: box.bottom, target });
+      return;
+    }
     const item = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
     if (!item) return;
     const items = Array.from(tree.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []);
@@ -205,7 +313,7 @@ export function Tree() {
         data-folder={path}
         tabIndex={focus === key ? 0 : -1}
       >
-        <div className={`row${activeFolder === path ? " current" : ""}${dropOn === path ? " drop" : ""}`} {...target(path)}>
+        <div className={`row${activeFolder === path ? " current" : ""}${dropOn === path ? " drop" : ""}`} {...target(path)} {...menuProps({ folder: path }, key)}>
           <button type="button" className="twist" tabIndex={-1} aria-label={`${isOpen ? "Collapse" : "Expand"} ${name}`} onClick={() => toggle(path)}>
             {isOpen ? "▾" : "▸"}
           </button>
@@ -221,6 +329,7 @@ export function Tree() {
           >
             📁 {name}
           </a>
+          {actionsButton({ folder: path }, key, name)}
         </div>
         {isOpen && contents(path)}
       </li>
@@ -240,7 +349,7 @@ export function Tree() {
         data-doc={doc.id}
         tabIndex={focus === key ? 0 : -1}
       >
-        <div className={`row${activeDoc === doc.id ? " current" : ""}${dropOn === folderOf(doc.path) ? " drop" : ""}`} {...target(folderOf(doc.path))}>
+        <div className={`row${activeDoc === doc.id ? " current" : ""}${dropOn === folderOf(doc.path) ? " drop" : ""}`} {...target(folderOf(doc.path))} {...menuProps({ doc }, key)}>
           <span className="twist" aria-hidden="true" />
           {renaming === doc.id ? (
             <RenameBox
@@ -270,6 +379,7 @@ export function Tree() {
                   ✎
                 </button>
               )}
+              {actionsButton({ doc }, key, doc.title)}
             </>
           )}
         </div>
@@ -319,7 +429,8 @@ export function Tree() {
             hidden
             aria-label="Files"
             onChange={(event) => {
-              void send(into, Array.from(event.target.files ?? []));
+              void send(pickInto.current ?? into, Array.from(event.target.files ?? []));
+              pickInto.current = null;
               event.target.value = "";
             }}
           />
@@ -351,7 +462,7 @@ export function Tree() {
           data-folder=""
           tabIndex={focus === "f:" ? 0 : -1}
         >
-          <div className={`row${activeFolder === "" ? " current" : ""}${dropOn === "" ? " drop" : ""}`} {...target("")}>
+          <div className={`row${activeFolder === "" ? " current" : ""}${dropOn === "" ? " drop" : ""}`} {...target("")} {...menuProps({ folder: "" }, "f:")}>
             <button type="button" className="twist" tabIndex={-1} aria-label={`${isOpen ? "Collapse" : "Expand"} ${domain.name}`} onClick={() => toggle("")}>
               {isOpen ? "▾" : "▸"}
             </button>
@@ -366,12 +477,44 @@ export function Tree() {
             >
               {domain.name}
             </a>
+            {actionsButton({ folder: "" }, "f:", domain.name)}
           </div>
           {isOpen && contents("")}
         </li>
       </ul>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={"doc" in menu.target ? menu.target.doc.title : menu.target.folder || domain.name}
+          items={menuItems(menu.target)}
+          onClose={closeMenu}
+        />
+      )}
+      {dialog && <TreeDialog dialog={dialog} onClose={() => setDialog(null)} />}
     </nav>
   );
+}
+
+function TreeDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void }) {
+  switch (dialog.kind) {
+    case "new-document":
+      return <NewDocumentDialog folder={dialog.folder} onClose={onClose} />;
+    case "new-folder":
+      return <NewFolderDialog parent={dialog.folder} onClose={onClose} />;
+    case "move":
+      return <MoveDialog doc={dialog.doc} onClose={onClose} />;
+    case "trash-document":
+      return <TrashDocumentDialog doc={dialog.doc} onClose={onClose} />;
+    case "trash-folder":
+      return <TrashFolderDialog path={dialog.folder} onClose={onClose} />;
+    case "properties":
+      return "doc" in dialog.target ? (
+        <PropertiesDialog doc={dialog.target.doc} onClose={onClose} />
+      ) : (
+        <PropertiesDialog folder={dialog.target.folder} onClose={onClose} />
+      );
+  }
 }
 
 /** Renaming changes only the document's name; its file keeps its name. */

@@ -1067,3 +1067,184 @@ button.tag {
 .shell > .workspace {
   flex: 1;
 }
+
+/* Dialogs, the right-click menu and the folder picker. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 1rem 1rem;
+  background: var(--shadow);
+  overflow: auto;
+}
+
+.dialog {
+  width: min(32rem, 100%);
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 40px var(--shadow);
+  outline: none;
+}
+
+.dialog h2 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog label {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.dialog label input {
+  display: block;
+  width: 100%;
+  max-width: none;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.field-label {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.context-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 11rem;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.context-menu button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.context-menu button:hover,
+.context-menu button:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+
+.context-menu button.destructive {
+  color: var(--danger);
+}
+
+.context-menu [role="separator"] {
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--border);
+}
+
+.folder-picker {
+  margin-bottom: 0.5rem;
+}
+
+.picker-tree,
+.picker-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.picker-tree {
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.picker-tree ul {
+  padding-left: 1rem;
+}
+
+.picker-tree .row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+
+.picker-tree .row:hover {
+  background: var(--hover);
+}
+
+.picker-tree .row.current {
+  background: var(--selected);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.picker-tree .twist,
+.picker-tree .name {
+  min-height: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0.25rem 0.4rem;
+}
+
+.picker-tree .name {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: inherit;
+}
+
+.picker-tree .note {
+  padding: 0.2rem 0 0.2rem 2rem;
+  color: var(--text-muted);
+}
+
+.picker-new {
+  margin-top: 0.5rem;
+}
+
+button.destructive {
+  border-color: var(--danger-border);
+  color: var(--danger);
+}

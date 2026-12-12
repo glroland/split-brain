@@ -94,6 +94,24 @@ pub fn read_at(repo: &Repository, commit: Oid, path: &str) -> Option<Vec<u8>> {
         .map(|blob| blob.content().to_vec())
 }
 
+/// The file that keeps an empty folder in the repository. Git has no empty
+/// folders, so a folder made on its own holds this and nothing else.
+pub const FOLDER_MARKER: &str = ".split-brain-folder";
+
+/// The folders that hold a marker in the latest commit.
+pub fn marked_folders(repo: &Repository) -> Result<Vec<String>, ApiError> {
+    let tree = head(repo)?.tree()?;
+    let mut found = Vec::new();
+    tree.walk(git2::TreeWalkMode::PreOrder, |dir, entry| {
+        if entry.kind() == Some(ObjectType::Blob) && entry.name() == Ok(FOLDER_MARKER) {
+            found.push(dir.trim_end_matches('/').to_string());
+        }
+        git2::TreeWalkResult::Ok
+    })?;
+    found.retain(|folder| !folder.is_empty());
+    Ok(found)
+}
+
 /// Every file that holds a document's header in the latest commit: markdown
 /// files and companion files.
 pub fn header_files(repo: &Repository) -> Result<Vec<(String, Oid, Vec<u8>)>, ApiError> {
@@ -146,10 +164,15 @@ pub struct Change<'a> {
 
 impl Change<'_> {
     fn message(&self) -> String {
-        let mut message = format!(
-            "{}: {}\n\nDocument: {}\nChange: {}\n",
-            self.kind, self.title, self.document, self.kind
-        );
+        // A folder change names no document, so the change log skips it.
+        let mut message = if self.document.is_empty() {
+            format!("{}: {}\n\nChange: {}\n", self.kind, self.title, self.kind)
+        } else {
+            format!(
+                "{}: {}\n\nDocument: {}\nChange: {}\n",
+                self.kind, self.title, self.document, self.kind
+            )
+        };
         if let Some(reason) = self.reason.filter(|reason| !reason.is_empty()) {
             message.push_str(&format!("Reason: {reason}\n"));
         }

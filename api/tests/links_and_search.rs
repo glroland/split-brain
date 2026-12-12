@@ -854,7 +854,7 @@ async fn an_index_from_step_three_is_upgraded_and_filled() {
     // Back to what step 3 left: only the documents table, at version 1.
     let db = rusqlite::Connection::open(&index_path).unwrap();
     db.execute_batch(
-        "DROP TABLE search; DROP TABLE tags; DROP TABLE links; PRAGMA user_version = 1;",
+        "DROP TABLE search; DROP TABLE tags; DROP TABLE links; DROP TABLE folders; PRAGMA user_version = 1;",
     )
     .unwrap();
     drop(db);

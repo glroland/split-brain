@@ -38,8 +38,10 @@ describe("Browse", () => {
     });
     render(<App auth={auth} />);
     await screen.findByText("This folder has no documents.");
-    fireEvent.change(screen.getByLabelText("File name"), { target: { value: "my-note.md" } });
-    fireEvent.click(screen.getByText("Create"));
+    fireEvent.click(screen.getByRole("button", { name: "New document" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("File name"), { target: { value: "my-note.md" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${id}`));
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ path: "my-note.md", title: "my-note" });
   });

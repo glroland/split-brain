@@ -44,6 +44,9 @@ pub fn migrations() -> Vec<&'static str> {
              title, body, tags, tokenize = 'porter unicode61 remove_diacritics 2'
          );
          DELETE FROM meta WHERE key = 'head';",
+        // Folders made on their own, which hold no document yet.
+        "CREATE TABLE folders (path TEXT PRIMARY KEY);
+         DELETE FROM meta WHERE key = 'head';",
     ]
 }
 
@@ -156,6 +159,10 @@ pub fn rebuild(conn: &mut Connection, repo: &Repository, head: &str) -> Result<(
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM search", [])?;
     tx.execute("DELETE FROM documents", [])?;
+    tx.execute("DELETE FROM folders", [])?;
+    for folder in repo::marked_folders(repo)? {
+        tx.execute("INSERT OR IGNORE INTO folders (path) VALUES (?1)", [folder])?;
+    }
     for (file, version, content) in repo::header_files(repo)? {
         let Some(path) = document::document_path(&file) else {
             continue;

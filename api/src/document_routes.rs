@@ -62,7 +62,10 @@ pub fn router() -> Router<Shared> {
         )
         .route("/api/v1/domains/{d}/search", get(search))
         .route("/api/v1/domains/{d}/tags", get(list_tags))
-        .route("/api/v1/domains/{d}/folders", get(browse))
+        .route(
+            "/api/v1/domains/{d}/folders",
+            get(browse).post(create_folder).delete(delete_folder),
+        )
 }
 
 /// A little over the largest file, so the check that names the limit is the
@@ -490,6 +493,37 @@ async fn browse(
         document::check_path(&format!("{path}/x.md"))?;
     }
     Ok(Json(docs.folder(path).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FolderBody {
+    path: String,
+}
+
+async fn create_folder(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Body(body): Body<FolderBody>,
+) -> Result<StatusCode, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    document::check_path(&format!("{}/x.md", body.path))?;
+    docs.create_folder(actor(&caller), body.path).await?;
+    Ok(StatusCode::CREATED)
+}
+
+async fn delete_folder(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Params(query): Params<BrowseQuery>,
+) -> Result<StatusCode, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    let path = query.path.unwrap_or_default();
+    document::check_path(&format!("{path}/x.md"))?;
+    docs.delete_folder(actor(&caller), path).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ----- sections -----

@@ -140,7 +140,7 @@ Everything stored is a document, and its type decides how it is shown, edited an
 | F33 | Typed relationships, and queries such as "everything that depends on X" | 2 |
 | F34 | Templates per document type, such as meeting, decision or project | 2 |
 | F35 | Documents can be marked unreviewed, verified, stale or superseded, and agents see the status | 1a |
-| F85 | Organise documents in folders; no folder or file name can reach outside its domain | 1a |
+| F85 | Organise documents in folders, including empty ones that you make and delete; no folder or file name can reach outside its domain | 1a |
 
 ### Finding and agent access
 
