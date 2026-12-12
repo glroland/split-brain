@@ -93,7 +93,11 @@ impl Verifier {
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
         let claims = decode::<Claims>(token, &key, &validation)
             .map_err(|err| {
-                tracing::debug!("token refused: {err}");
+                tracing::warn!(
+                    issuer = %self.config.issuer,
+                    audience = %self.config.audience,
+                    "token refused: {err}"
+                );
                 invalid("token is not valid")
             })?
             .claims;
@@ -104,6 +108,11 @@ impl Verifier {
             .and_then(|iat| claims.exp.checked_sub(iat))
             .ok_or_else(|| invalid("token has no issue time"))?;
         if lifetime > self.config.max_token_lifetime {
+            tracing::warn!(
+                lifetime,
+                allowed = self.config.max_token_lifetime,
+                "token refused: it lives longer than allowed"
+            );
             return Err(invalid("token lives longer than allowed"));
         }
         Ok(claims)
@@ -121,6 +130,10 @@ impl Verifier {
             .fetched
             .is_some_and(|at| at.elapsed() < KEY_REFETCH_INTERVAL)
         {
+            tracing::warn!(
+                kid,
+                "token refused: unknown signing key, and the keys were fetched less than a minute ago"
+            );
             return Err(ApiError::Unauthorized("unknown signing key"));
         }
         cache.fetched = Some(Instant::now());
@@ -148,11 +161,13 @@ impl Verifier {
                 Some((id, DecodingKey::from_jwk(jwk).ok()?))
             })
             .collect();
-        cache
-            .keys
-            .get(kid)
-            .cloned()
-            .ok_or(ApiError::Unauthorized("unknown signing key"))
+        cache.keys.get(kid).cloned().ok_or_else(|| {
+            tracing::warn!(
+                kid,
+                "token refused: the realm publishes no signing key with this ID"
+            );
+            ApiError::Unauthorized("unknown signing key")
+        })
     }
 }
 
