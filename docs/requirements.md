@@ -115,7 +115,7 @@ A system admin has no access to content without also holding a domain role.
 | ID | Requirement | Phase |
 | --- | --- | --- |
 | F18 | System and domain admins assign, change and remove roles from the app's admin screen | 1a |
-| F19 | A role change or removal takes effect within 5 minutes (proposed) | 1a |
+| F19 | A role change or removal made in Split Brain takes effect on the next request; disabling a user or agent in Keycloak, or removing their system admin role there, takes effect within 5 minutes | 1a |
 | F20 | An app or agent acting for a user can do only what both it and that user are allowed to do | 1a |
 | F21 | Changes to roles and domains are recorded in an audit log that admins can view | 1a |
 

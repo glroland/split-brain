@@ -151,7 +151,7 @@ Names use the `split-brain` prefix so they are easy to pick out in a shared Keyc
 
 The API checks each token's signature, issuer, audience and expiry. Access tokens should live no longer than 5 minutes, so a disabled account stops working quickly.
 
-- **Roles** live in each domain's `state.db` and are checked on every request, so changes apply at once.
+- **Roles** live in each domain's `state.db` and are checked on every request, so changes made in Split Brain apply on the next request. Changes made in Keycloak (disabling an account or agent, removing the system admin role) apply when the access token expires, within 5 minutes.
 - **Adding a person:** an admin grants a role by email. It binds to their Keycloak identity at first sign-in, using a verified email only.
 - **Agents:** a system admin registers the agent's client ID, then domain admins grant it read or read/write.
 - **Acting for a user:** when a registered app signs a user in, it gets the lower of the app's role and the user's role. The web app gets the user's full role. Unregistered apps are refused.
@@ -243,7 +243,8 @@ A single-page app that uses only the public REST API.
 - **Conflicts:** a merged save says so; an overlapping one shows both versions and keeps your text until you choose.
 - **Safety:** rendered content is sanitised and a content security policy blocks injected scripts.
 - **Phone and tablet:** layouts adapt for iPhone and iPad.
-- Tokens are held in memory, not in browser storage.
+- Tokens are held in memory, not in browser storage. Sign-in uses `oidc-client-ts` with the authorization code flow and PKCE.
+- **Runtime settings:** the web container reads the Keycloak address, realm and client name from environment variables at startup. It writes `/config.json` and builds the `connect-src` part of the content security policy from the Keycloak address, so one image works in every environment. The chart supplies the values.
 
 ## Target environment
 
@@ -259,7 +260,7 @@ Split Brain runs on your OpenShift cluster and uses your existing Keycloak.
 - **Security restrictions:** images run as a non-root user with an arbitrary ID and listen on unprivileged ports, so the default OpenShift policy applies.
 - **Live data:** domain directories are local to the system, on a block storage volume attached to the API. Only backups go to the remote file share.
 - **Backup share:** the chart takes the server, path and credentials as values and mounts the share as a volume. A cluster administrator may need to create it, and SMB needs the SMB CSI driver installed.
-- **Certificates:** if Keycloak or the registry uses a private certificate authority, its certificate is a chart value.
+- **Certificates:** if Keycloak uses a private certificate authority, the chart takes it as `keycloak.caCertificate` (PEM text) or `keycloak.caConfigMap` (the name of an existing ConfigMap, for OpenShift's trusted CA injection). The chart mounts it and the API reads it through `SPLIT_BRAIN_KEYCLOAK_CA_FILE`. The registry's certificate is cluster configuration, not a chart value.
 
 ## Repository, build and deployment
 
@@ -299,12 +300,19 @@ The chart deploys:
 
 **Backup status** shows on the admin screen and in the health endpoint: the last success for each domain and any failure since. The health endpoint includes these details only for a signed-in system admin. A failed backup does not mark the API unhealthy, so OpenShift will not restart it for that.
 
-Tests run against a throwaway Keycloak container. They include every cell of the permissions table and attempts to reach across domains.
+Tests come in two parts:
 
-**Local development** needs no OpenShift. Two ways to run:
+- `make test` needs no container tool. It covers every cell of the permissions table and attempts to reach across domains, using tokens signed by a key the test generates.
+- `make test-keycloak` runs a smaller suite against a real throwaway Keycloak container, to prove that real tokens pass the issuer, audience and role checks and that clients and users from the dev realm behave as described.
+
+`make release` runs both.
+
+**Local development** needs no OpenShift:
 
 - `make run-api` and `make run-web` run each service on its own over plain HTTP, on ports 8443 and 5173 by default. The API serves plain HTTP only when `SPLIT_BRAIN_INSECURE_HTTP=true` is set. Images and the chart never set it, and without it the API refuses to start without a certificate. `DEV_TLS=1` switches either to HTTPS.
-- `make dev` runs both over HTTPS, with a self-signed certificate made for local use, plus a throwaway Keycloak. It uses the upstream Keycloak image of the same minor version, because the Red Hat image needs a Red Hat registry login.
+- `make dev` runs both over HTTPS, with a self-signed certificate made for local use, plus a throwaway Keycloak. `make run-keycloak` starts only the Keycloak, so `make run-web` over plain HTTP can sign in against it; your browser needs to accept its local certificate once, and the API trusts it through `SPLIT_BRAIN_KEYCLOAK_CA_FILE`.
+- **The dev realm** is imported from `deploy/dev/`. It holds `split-brain-api` (defining the `split-brain-system-admin` role), `split-brain-web` (public, with PKCE, redirecting to `localhost:5173`), `split-brain-agent-test` (confidential, with a service account), an audience mapper, and two test users with verified emails: a system admin and an ordinary user. Passwords and client secrets are generated into `.dev/` and substituted on import, so none are committed.
+- **The local Keycloak** is the upstream image of the same minor version, because the Red Hat image needs a Red Hat registry login.
 
 **Images** are always built for `linux/amd64`, including on a Mac with Apple silicon.
 
