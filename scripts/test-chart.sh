@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 chart=deploy/helm/split-brain
-host=(--set route.domain=apps.example.com)
+host=(--set route.hostSuffix=.apps.example.com)
 
 fail() { echo "chart test failed: $1" >&2; exit 1; }
 render() { helm template split-brain "$chart" "$@"; }
@@ -30,12 +30,14 @@ expect 'SPLIT_BRAIN_MCP_ALLOWED_HOSTS' 1
 expect 'value: "split-brain-mcp.apps.example.com"' 1
 expect 'SPLIT_BRAIN_CHAT' 0
 expect 'SPLIT_BRAIN_API_URL' 1
+other=$(render --set route.hostSuffix=-prod.apps.example.com)
+grep -q 'host: "split-brain-web-prod.apps.example.com"' <<<"$other" || fail "suffix was not used as written"
 expect 'value: https://split-brain-api.apps.example.com' 1
 expect 'SPLIT_BRAIN_ALLOWED_ORIGINS' 1
 expect 'value: https://split-brain-web.apps.example.com' 1
 expect 'helm.sh/resource-policy: keep' 1
 
-if render >/dev/null 2>&1; then fail "rendered without route.domain"; fi
+if render >/dev/null 2>&1; then fail "rendered without route.hostSuffix"; fi
 if render "${host[@]}" --set tls.api.existingSecret=own >/dev/null 2>&1; then
     fail "accepted an own certificate without its CA"
 fi

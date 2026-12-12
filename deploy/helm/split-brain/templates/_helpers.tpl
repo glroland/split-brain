@@ -24,9 +24,9 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
 {{ .root.Values.image.registry }}/{{ .root.Values.image.repository }}/{{ .component }}:{{ .root.Values.image.tag | default .root.Chart.AppVersion }}
 {{- end -}}
 
-{{/* The component's host: <fullname>-<component>.<route.domain>. Call with (dict "root" $ "component" "api"). */}}
+{{/* The component's host: <fullname>-<component><route.hostSuffix>. Call with (dict "root" $ "component" "api"). */}}
 {{- define "split-brain.host" -}}
-{{ include "split-brain.fullname" .root }}-{{ .component }}.{{ required "route.domain must be set" .root.Values.route.domain }}
+{{ include "split-brain.fullname" .root }}-{{ .component }}{{ required "route.hostSuffix must be set" .root.Values.route.hostSuffix }}
 {{- end -}}
 
 {{- define "split-brain.tlsSecret" -}}

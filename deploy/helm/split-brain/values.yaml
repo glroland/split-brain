@@ -10,10 +10,11 @@ image:
   pullSecrets: []
 
 route:
-  # Required. The host suffix, such as apps.example.com. Each component gets
-  # its own host from it: <release>-web.<domain>, <release>-api.<domain> and
-  # <release>-mcp.<domain>. The router's own certificate is presented.
-  domain: ""
+  # Required. Each component's host is <release>-<component> followed by this
+  # suffix exactly as written, so it starts with the separator: ".apps.example.com"
+  # gives split-brain-web.apps.example.com, and "-prod.apps.example.com" gives
+  # split-brain-web-prod.apps.example.com. The router's own certificate is presented.
+  hostSuffix: ""
 
 # Used from step 2 (sign-in) on.
 keycloak:
