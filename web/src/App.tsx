@@ -10,14 +10,14 @@ type State =
   | { kind: "failed"; message: string }
   | { kind: "ready"; me: Me; api: Api };
 
-export function App({ auth }: { auth: Auth }) {
+export function App({ auth, apiUrl = "" }: { auth: Auth; apiUrl?: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
     let live = true;
     (async () => {
       await auth.start();
-      const api = createApi(auth.token);
+      const api = createApi(auth.token, undefined, apiUrl);
       const me = await api.get<Me>("/me");
       if (live) setState({ kind: "ready", me, api });
     })().catch((error: unknown) => {
@@ -26,7 +26,7 @@ export function App({ auth }: { auth: Auth }) {
     return () => {
       live = false;
     };
-  }, [auth]);
+  }, [auth, apiUrl]);
 
   if (state.kind === "loading") return <main><p role="status">Signing in…</p></main>;
   if (state.kind === "failed") {

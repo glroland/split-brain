@@ -58,7 +58,10 @@ start $api api --tmpfs /var/lib/split-brain:rw,mode=1777 \
     -e SPLIT_BRAIN_KEYCLOAK_REALM=split-brain \
     -e SPLIT_BRAIN_TLS_CERT=/etc/split-brain/tls/tls.crt \
     -e SPLIT_BRAIN_TLS_KEY=/etc/split-brain/tls/tls.key
-start $web web --tmpfs /tmp -e SPLIT_BRAIN_CERT_CHECK_SECONDS=1
+start $web web --tmpfs /tmp -e SPLIT_BRAIN_CERT_CHECK_SECONDS=1 \
+    -e SPLIT_BRAIN_KEYCLOAK_URL=https://keycloak.invalid/auth \
+    -e SPLIT_BRAIN_KEYCLOAK_REALM=split-brain \
+    -e SPLIT_BRAIN_API_URL=https://api.invalid
 # The MCP server only needs a well formed address for the API to start; the
 # image's own default for where it listens is the port the others use.
 start $mcp mcp \
@@ -82,6 +85,10 @@ page=$(get "$web_url/")
 [[ $(get "$web_url/some/deep/link") == "$page" ]] || fail "no single-page fallback"
 headers=$(get -D - -o /dev/null "$web_url/")
 grep -qi '^content-security-policy:' <<<"$headers" || fail "no security policy"
+[[ $(get "$web_url/config.json") == '{"keycloakUrl":"https://keycloak.invalid/auth","realm":"split-brain","clientId":"split-brain-web","apiUrl":"https://api.invalid"}' ]] ||
+    fail "unexpected config.json"
+grep -qi "^content-security-policy:.*connect-src 'self' https://keycloak.invalid https://api.invalid;" <<<"$headers" ||
+    fail "security policy does not name Keycloak and the API"
 asset=$(grep -o '/assets/[^"]*\.js' <<<"$page")
 get -o /dev/null "$web_url$asset" || fail "script not served"
 for name in $api $web $mcp; do

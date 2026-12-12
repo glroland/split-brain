@@ -170,6 +170,7 @@ impl Stack {
             },
             backup: None,
             chat: None,
+            allowed_origins: Vec::new(),
         };
         let state = AppState::open(&settings).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

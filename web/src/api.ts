@@ -88,6 +88,8 @@ function queryString(query: RequestOptions["query"]): string {
 export function createApi(
   token: (renew?: boolean) => Promise<string>,
   confirm: (message: string) => boolean = (message) => window.confirm(message),
+  /** The API's address, such as `https://api.example.com`; empty for this page's own host. */
+  baseUrl = "",
 ): Api {
   async function send(method: string, path: string, options: RequestOptions, renew: boolean) {
     const headers: Record<string, string> = { Authorization: `Bearer ${await token(renew)}` };
@@ -95,7 +97,7 @@ export function createApi(
     else if (options.body !== undefined) headers["Content-Type"] = "application/json";
     if (options.version) headers["If-Match"] = `"${options.version}"`;
     if (options.confirmSecrets) headers["X-Confirm-Secrets"] = "true";
-    return fetch(`${root}${path}${queryString(options.query)}`, {
+    return fetch(`${baseUrl}${root}${path}${queryString(options.query)}`, {
       method,
       headers,
       body: options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),

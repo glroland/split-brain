@@ -25,6 +25,8 @@ pub struct AppState {
     pub backups: Backups,
     /// The chat's model; absent when none is configured.
     pub chat: Option<Arc<crate::chat::Model>>,
+    /// Origins whose pages may call the API from a browser.
+    pub allowed_origins: Vec<String>,
     root: PathBuf,
     states: Mutex<HashMap<String, (Db, Docs)>>,
 }
@@ -48,6 +50,7 @@ impl AppState {
                 .map(crate::chat::Model::new)
                 .transpose()?
                 .map(Arc::new),
+            allowed_origins: config.allowed_origins.clone(),
             root,
             states: Mutex::default(),
         });

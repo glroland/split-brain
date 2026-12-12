@@ -1,5 +1,5 @@
 {{- $ctx := dict "root" $ "component" "mcp" }}
-{{- $host := required "route.host must be set" .Values.route.host }}
+{{- $host := include "split-brain.host" $ctx }}
 {{- $apiTls := .Values.tls.api }}
 # What the MCP server trusts when it calls the API inside the cluster: the
 # service CA that OpenShift injects here, or the CA of your own API certificate.
@@ -63,7 +63,7 @@ spec:
               value: https://{{ include "split-brain.fullname" . }}-api.{{ .Release.Namespace }}.svc:8443
             - name: SPLIT_BRAIN_MCP_API_CA_FILE
               value: /etc/split-brain/api-ca/service-ca.crt
-            # The route's host name, which is what clients put in Host.
+            # The MCP route's host name, which is what clients put in Host.
             - name: SPLIT_BRAIN_MCP_ALLOWED_HOSTS
               value: {{ $host | quote }}
           readinessProbe:

@@ -16,6 +16,6 @@ const auth = createAuth(config);
 
 createRoot(root).render(
   <StrictMode>
-    <App auth={auth} />
+    <App auth={auth} apiUrl={config.apiUrl} />
   </StrictMode>,
 );

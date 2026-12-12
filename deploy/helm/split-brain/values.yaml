@@ -10,9 +10,10 @@ image:
   pullSecrets: []
 
 route:
-  # Required. The web app and the API share this host name, with /api going to
-  # the API. The router's own certificate is presented to browsers.
-  host: ""
+  # Required. The host suffix, such as apps.example.com. Each component gets
+  # its own host from it: <release>-web.<domain>, <release>-api.<domain> and
+  # <release>-mcp.<domain>. The router's own certificate is presented.
+  domain: ""
 
 # Used from step 2 (sign-in) on.
 keycloak:

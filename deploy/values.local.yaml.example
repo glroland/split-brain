@@ -1,6 +1,6 @@
 # Copy to deploy/values.local.yaml (not committed) and set your own values.
 route:
-  host: split-brain.apps.example.com
+  domain: apps.example.com
 keycloak:
   url: https://keycloak.example.com
   realm: split-brain

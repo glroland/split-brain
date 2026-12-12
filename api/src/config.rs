@@ -12,6 +12,10 @@ pub struct Config {
     pub backup: Option<BackupConfig>,
     /// Absent when no model endpoint is configured, which turns chat off.
     pub chat: Option<ChatConfig>,
+    /// The origins (such as `https://web.example.com`) whose pages may call
+    /// the API from a browser. Empty means none, so the web app must share
+    /// the API's host name.
+    pub allowed_origins: Vec<String>,
 }
 
 /// The OpenAI-compatible endpoint the chat talks to. Never assumed to be
@@ -197,6 +201,7 @@ impl Config {
         let backup = backup_from(&path, &text)?;
         let insecure = matches!(transport, Transport::InsecureHttp);
         let chat = chat_from(&path, &text, insecure)?;
+        let allowed_origins = origins_from(&text, insecure)?;
         Ok(Self {
             listen,
             transport,
@@ -204,8 +209,44 @@ impl Config {
             auth,
             backup,
             chat,
+            allowed_origins,
         })
     }
+}
+
+/// `SPLIT_BRAIN_ALLOWED_ORIGINS`: comma-separated origins, each exactly as a
+/// browser sends it in `Origin` (scheme, host and optional port; no path).
+fn origins_from(
+    text: &impl Fn(&str) -> Option<String>,
+    insecure: bool,
+) -> Result<Vec<String>, String> {
+    const NAME: &str = "SPLIT_BRAIN_ALLOWED_ORIGINS";
+    let Some(value) = text(NAME) else {
+        return Ok(Vec::new());
+    };
+    let mut origins = Vec::new();
+    for origin in value.split(',').map(str::trim).filter(|o| !o.is_empty()) {
+        let rest = origin
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://").filter(|_| insecure))
+            .ok_or_else(|| {
+                format!(
+                    "{NAME} {origin:?} must start with https:// \
+                     (http:// only with SPLIT_BRAIN_INSECURE_HTTP=true)"
+                )
+            })?;
+        let plain = !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'));
+        if !plain {
+            return Err(format!(
+                "{NAME} {origin:?} must be an origin: scheme, host and optional port, no path"
+            ));
+        }
+        origins.push(origin.to_string());
+    }
+    Ok(origins)
 }
 
 fn backup_from(
@@ -305,6 +346,43 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| value.to_string())
         })
+    }
+
+    #[test]
+    fn allowed_origins_are_exact_origins() {
+        let config = load(&[("SPLIT_BRAIN_INSECURE_HTTP", "true")]).unwrap();
+        assert!(config.allowed_origins.is_empty());
+        let config = load(&[
+            ("SPLIT_BRAIN_INSECURE_HTTP", "true"),
+            (
+                "SPLIT_BRAIN_ALLOWED_ORIGINS",
+                "https://web.example.com, http://localhost:5173",
+            ),
+        ])
+        .unwrap();
+        assert_eq!(
+            config.allowed_origins,
+            ["https://web.example.com", "http://localhost:5173"]
+        );
+        for bad in [
+            "https://web.example.com/",
+            "https://web.example.com/app",
+            "https://",
+            "*",
+            "web.example.com",
+            "http://localhost:5173",
+        ] {
+            let secure = [
+                ("SPLIT_BRAIN_TLS_CERT", "/tls/tls.crt"),
+                ("SPLIT_BRAIN_TLS_KEY", "/tls/tls.key"),
+                ("SPLIT_BRAIN_ALLOWED_ORIGINS", bad),
+            ];
+            let error = load(&secure).err().unwrap();
+            assert!(
+                error.contains("SPLIT_BRAIN_ALLOWED_ORIGINS"),
+                "{bad}: {error}"
+            );
+        }
     }
 
     #[test]

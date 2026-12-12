@@ -31,6 +31,16 @@ spec:
           ports:
             - name: https
               containerPort: 8443
+          env:
+            - name: SPLIT_BRAIN_KEYCLOAK_URL
+              value: {{ .Values.keycloak.url | quote }}
+            - name: SPLIT_BRAIN_KEYCLOAK_REALM
+              value: {{ .Values.keycloak.realm | quote }}
+            - name: SPLIT_BRAIN_WEB_CLIENT_ID
+              value: {{ .Values.keycloak.webClientId | quote }}
+            # The API has a host of its own, so the browser calls it across origins.
+            - name: SPLIT_BRAIN_API_URL
+              value: https://{{ include "split-brain.host" (dict "root" $ "component" "api") }}
           readinessProbe:
             httpGet: { path: /healthz, port: https, scheme: HTTPS }
           livenessProbe:

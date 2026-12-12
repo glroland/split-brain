@@ -5,6 +5,7 @@ pub mod backup;
 pub mod chat;
 mod chat_routes;
 pub mod config;
+mod cors;
 pub mod db;
 pub mod docs;
 pub mod document;

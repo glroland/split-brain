@@ -49,6 +49,9 @@ spec:
               value: {{ .Values.keycloak.apiClientId | quote }}
             - name: SPLIT_BRAIN_WEB_CLIENT_ID
               value: {{ .Values.keycloak.webClientId | quote }}
+            # Only the web app's own host may call the API from a browser.
+            - name: SPLIT_BRAIN_ALLOWED_ORIGINS
+              value: https://{{ include "split-brain.host" (dict "root" $ "component" "web") }}
             {{- if .Values.chat.baseUrl }}
             - name: SPLIT_BRAIN_CHAT_BASE_URL
               value: {{ .Values.chat.baseUrl | quote }}

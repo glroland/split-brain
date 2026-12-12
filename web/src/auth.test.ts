@@ -16,7 +16,7 @@ vi.mock("oidc-client-ts", () => ({
 
 import { createAuth } from "./auth";
 
-const config = { keycloakUrl: "https://kc.test", realm: "r", clientId: "c" };
+const config = { keycloakUrl: "https://kc.test", realm: "r", clientId: "c", apiUrl: "" };
 
 beforeEach(() => vi.clearAllMocks());
 

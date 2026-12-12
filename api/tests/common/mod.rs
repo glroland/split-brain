@@ -161,7 +161,7 @@ pub struct Api {
     pub realm: Realm,
     pub dir: PathBuf,
     pub state: Arc<AppState>,
-    client: reqwest::Client,
+    pub client: reqwest::Client,
     handle: Handle<SocketAddr>,
 }
 
@@ -180,6 +180,7 @@ pub fn config(realm: &Realm, dir: &std::path::Path) -> Config {
         auth: realm.auth_config(),
         backup: None,
         chat: None,
+        allowed_origins: Vec::new(),
     }
 }
 
@@ -226,6 +227,12 @@ impl Api {
         let mut settings = config(&realm, &dir);
         settings.backup = backup;
         settings.chat = chat;
+        Self::start_settings(realm, settings).await
+    }
+
+    /// Starts with these settings as they are.
+    pub async fn start_settings(realm: Realm, settings: Config) -> Self {
+        let dir = settings.data_dir.clone();
         let state = AppState::open(&settings).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();

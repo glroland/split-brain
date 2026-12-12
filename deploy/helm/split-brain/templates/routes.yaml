@@ -1,5 +1,4 @@
-{{- $host := required "route.host must be set" .Values.route.host }}
-{{- range $component, $path := dict "api" "/api" "web" "/" "mcp" "/mcp" }}
+{{- range $component := list "api" "web" "mcp" }}
 {{- $tls := index $.Values.tls $component }}
 {{- if and $tls.existingSecret (not $tls.destinationCACertificate) }}
 {{- fail (printf "tls.%s.destinationCACertificate must be set with tls.%s.existingSecret" $component $component) }}
@@ -12,8 +11,7 @@ metadata:
   labels:
     {{- include "split-brain.labels" (dict "root" $ "component" $component) | nindent 4 }}
 spec:
-  host: {{ $host | quote }}
-  path: {{ $path }}
+  host: {{ include "split-brain.host" (dict "root" $ "component" $component) | quote }}
   to:
     kind: Service
     name: {{ include "split-brain.fullname" $ }}-{{ $component }}

@@ -90,3 +90,12 @@ describe("api", () => {
     expect((fetch.mock.calls[1] as unknown as [string])[0]).toBe("/api/v1/p?limit=2&after=c2");
   });
 });
+
+describe("an API on its own host", () => {
+  it("sends calls to that host", async () => {
+    const fetch = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    await createApi(async () => "t", undefined, "https://api.example.com").get("/me");
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe("https://api.example.com/api/v1/me");
+  });
+});
