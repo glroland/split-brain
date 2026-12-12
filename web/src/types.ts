@@ -1,0 +1,173 @@
+export type Role = "read" | "read-write" | "admin";
+
+export interface Domain {
+  id: string;
+  name: string;
+  colour: string;
+  archived: boolean;
+  /** Absent for a system admin who holds no role in the domain. */
+  role: Role | null;
+}
+
+export interface Me {
+  actor: string;
+  client: string;
+  email: string | null;
+  system_admin: boolean;
+  domains: Domain[];
+}
+
+export interface Summary {
+  id: string;
+  path: string;
+  title: string;
+  type: string;
+  status: string | null;
+  created: string;
+  updated: string;
+  updated_by: string;
+  version: string;
+}
+
+export interface Folder {
+  path: string;
+  folders: string[];
+  documents: Summary[];
+}
+
+export interface DocumentFull {
+  id: string;
+  path: string;
+  type: string;
+  title: string;
+  tags: string[];
+  status: string | null;
+  source: string | null;
+  created: string;
+  created_by: string;
+  created_via: string | null;
+  updated: string;
+  updated_by: string;
+  updated_via: string | null;
+  fields: Record<string, unknown>;
+  body: string;
+  version: string;
+}
+
+/** A save: the document, and whether it was merged with newer changes. */
+export interface Saved extends DocumentFull {
+  merged: boolean;
+}
+
+export interface Moved extends DocumentFull {
+  links_rewritten: number;
+}
+
+export function canWrite(domain: Domain): boolean {
+  return !domain.archived && (domain.role === "read-write" || domain.role === "admin");
+}
+
+export interface Revision {
+  commit: string;
+  at: string;
+  author: string;
+  via: string | null;
+  kind: string;
+  title: string;
+  reason: string | null;
+  merged: boolean;
+  path: string | null;
+  previous_path: string | null;
+  /** Absent for a deletion. */
+  version: string | null;
+  previous_version: string | null;
+  diff: string;
+}
+
+export interface Group {
+  author: string;
+  via: string | null;
+  from: string;
+  to: string;
+  revisions: Revision[];
+  diff: string | null;
+}
+
+export interface TrashEntry {
+  id: string;
+  title: string;
+  path: string | null;
+  version: string | null;
+  deleted: string;
+  deleted_by: string;
+  deleted_via: string | null;
+  reason: string | null;
+  seq: number;
+}
+
+export interface ChangeEntry {
+  seq: number;
+  at: string;
+  actor: string;
+  via: string | null;
+  document: string;
+  kind: string;
+  title: string;
+  reason: string | null;
+  commit: string | null;
+  removed: boolean;
+}
+
+export interface Hit extends Summary {
+  snippet: string;
+}
+
+export interface TagCount {
+  tag: string;
+  count: number;
+}
+
+/** Permanent removal and the admin tools need the domain admin role. */
+export function isDomainAdmin(domain: Domain): boolean {
+  return !domain.archived && domain.role === "admin";
+}
+
+export interface AuditEntry {
+  seq: number;
+  at: string;
+  actor: string;
+  event: string;
+  target: string;
+  detail: string;
+}
+
+export interface Member {
+  email: string | null;
+  agent: string | null;
+  role: Role;
+  signed_in: boolean;
+}
+
+export interface Agent {
+  name: string;
+  client_id: string;
+  enabled: boolean;
+}
+
+export interface BackupTarget {
+  kind: "system" | "domain" | "removal-list" | "cleanup";
+  id: string | null;
+  name: string | null;
+  last_success: string | null;
+  failure: { at: string; detail: string } | null;
+}
+
+export interface BackupView {
+  configured: boolean;
+  encrypted: boolean;
+  schedule: string | null;
+  retention_days: number | null;
+  last_run: string | null;
+  failing: boolean;
+  targets: BackupTarget[];
+}

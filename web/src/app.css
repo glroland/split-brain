@@ -1,10 +1,300 @@
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
+  --domain: #888888;
+  --on-domain: #ffffff;
+}
+
+body {
+  margin: 0;
+}
+
+.band {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 1rem;
+  background: var(--domain);
+  color: var(--on-domain);
+}
+
+.band .spacer {
+  flex: 1;
 }
 
 main {
-  max-width: 40rem;
-  margin: 3rem auto;
+  max-width: 60rem;
+  margin: 1.5rem auto;
   padding: 0 1rem;
+}
+
+button,
+select {
+  font: inherit;
+  min-height: 2.25rem;
+}
+
+.band a {
+  color: inherit;
+}
+
+.main-nav {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.crumbs,
+.meta {
+  color: GrayText;
+  font-size: 0.9rem;
+}
+
+.entries {
+  list-style: none;
+  padding: 0;
+}
+
+.entries li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.badge {
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  border: 1px solid currentColor;
+  font-size: 0.8rem;
+}
+
+.problem {
+  color: #b91c1c;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.tag {
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-radius: 1rem;
+  padding: 0.1rem 0.25rem 0.1rem 0.6rem;
+}
+
+.tag button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  min-height: 0;
+  color: inherit;
+}
+
+.actions {
+  display: flex;
+  gap: 1rem;
+}
+
+label {
+  display: block;
+  margin: 0.5rem 0;
+}
+
+label input {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  box-sizing: border-box;
+  font: inherit;
+  min-height: 2.25rem;
+}
+
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding: 0.25rem 0.5rem;
+}
+
+.edit .toolbar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.editor {
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  min-height: 24rem;
+}
+
+.editor .cm-editor {
+  height: 100%;
+  min-height: 24rem;
+  font-size: 1rem;
+}
+
+.preview {
+  overflow: auto;
+  min-width: 0;
+}
+
+.tabs {
+  display: none;
+  gap: 0.5rem;
+}
+
+/* On a phone or a narrow tablet, write and preview take turns. */
+@media (max-width: 800px) {
+  .panes {
+    grid-template-columns: 1fr;
+  }
+  .tabs {
+    display: flex;
+  }
+  .panes[data-pane="write"] .preview,
+  .panes[data-pane="preview"] .editor {
+    display: none;
+  }
+  main {
+    margin: 1rem auto;
+  }
+}
+
+.notice {
+  background: color-mix(in srgb, #facc15 25%, transparent);
+  padding: 0.5rem;
+}
+
+.conflict .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 800px) {
+  .conflict .two {
+    grid-template-columns: 1fr;
+  }
+}
+
+.conflict pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding: 0.5rem;
+}
+
+.diff .add {
+  background: color-mix(in srgb, #16a34a 25%, transparent);
+}
+
+.diff .del {
+  background: color-mix(in srgb, #dc2626 25%, transparent);
+}
+
+.groups {
+  list-style: none;
+  padding: 0;
+}
+
+.group {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.diff {
+  overflow-x: auto;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff .hunk {
+  color: GrayText;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.tag.selected {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+button.tag {
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.1rem 0.6rem;
+}
+
+.snippet {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  border: 2px solid #b91c1c;
+  padding: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.subnav {
+  display: flex;
+  gap: 1rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.subnav .current {
+  font-weight: bold;
+  text-decoration: none;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.25rem 0.75rem 0.25rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  vertical-align: top;
+}
+
+.swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.25rem;
+  vertical-align: middle;
 }

@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { relativeLink, resolveLink } from "./links";
+import { renderMarkdown } from "./render";
+
+describe("renderMarkdown", () => {
+  it("shows raw HTML as text instead of running it", () => {
+    const html = renderMarkdown('<script>alert(1)</script><img src=x onerror=alert(1)> hi', "a.md");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("drops images, scripts in links and styles", () => {
+    const html = renderMarkdown("![x](http://evil/p.png) [bad](javascript:alert(1)) [ok](https://example.org)", "a.md");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("href=\"javascript:");
+    expect(html).toContain('href="https://example.org"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("marks links to documents for the viewer to resolve", () => {
+    const html = renderMarkdown("[x](../notes/b%20c.md#top) [y](#here)", "projects/house/a.md");
+    expect(html).toContain('data-doc-path="projects/notes/b c.md"');
+    expect(html).toContain('href="#here"');
+  });
+});
+
+describe("resolveLink", () => {
+  it("resolves relative .md targets and rejects everything else", () => {
+    expect(resolveLink("a/b.md", "c.md")).toEqual({ path: "a/c.md", fragment: "" });
+    expect(resolveLink("a/b.md", "./x/../c.md?q#h")).toEqual({ path: "a/c.md", fragment: "?q#h" });
+    expect(resolveLink("a/b.md", "../../c.md")).toBeNull();
+    expect(resolveLink("a/b.md", "/c.md")).toBeNull();
+    expect(resolveLink("a/b.md", "https://x.org/c.md")).toBeNull();
+    expect(resolveLink("a/b.md", "c.png")).toBeNull();
+    expect(resolveLink("a/b.md", "#h")).toBeNull();
+  });
+});
+
+describe("relativeLink", () => {
+  it("builds the shortest relative path", () => {
+    expect(relativeLink("a/b.md", "a/c.md")).toBe("c.md");
+    expect(relativeLink("a/b/c.md", "a/d.md")).toBe("../d.md");
+    expect(relativeLink("a.md", "x y/z.md")).toBe("x%20y/z.md");
+    expect(resolveLink("a/b/c.md", relativeLink("a/b/c.md", "q/r s.md"))?.path).toBe("q/r s.md");
+  });
+});

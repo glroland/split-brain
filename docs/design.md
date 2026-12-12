@@ -274,23 +274,34 @@ The MCP server (phase 1b) calls the same API:
 
 ## Web app
 
-A single-page app that uses only the public REST API.
+A single-page app that uses only the public REST API. It is TypeScript and React, with CodeMirror 6 for editing, `markdown-it` and DOMPurify for display, and `oidc-client-ts` for sign-in. It has a small router of its own and no state library.
 
-| Screen | Does |
-| --- | --- |
-| Browse | Folder tree, document view, backlinks |
-| Edit | Markdown with live preview, `[[` link autocomplete, autosave after a pause |
-| History | Revisions, differences, restore |
-| Search | Words plus filters, within the current domain |
-| Trash | Restore, or permanently remove if you are a domain admin |
-| Admin | Domains, members, agents, change list, audit |
+| Screen | Address (`/d/<domain>/…`) | Does |
+| --- | --- | --- |
+| Browse | `browse/<folder>`, `doc/<id>` | Folder tree, document view, backlinks, tags, create, move, delete |
+| Edit | `edit/<id>` | Markdown with live preview, `[[` link autocomplete, autosave after a pause |
+| History | `history/<id>` | Revisions, differences, restore |
+| Search | `search?q=&tag=…` | Words plus filters, within the current domain; the filters are in the address |
+| Trash | `trash` | Restore, or permanently remove if you are a domain admin |
+| Admin | `admin/members`, `admin/changes`, `admin/audit` | Domain admin: members, change list, audit log |
+| System | `/system/domains`, `agents`, `backups`, `audit` | System admin: domains, agents, backup status, system audit |
 
-- **Domain always visible:** each domain has its own colour and name on screen, so work notes do not land in personal.
-- **Conflicts:** a merged save says so; an overlapping one shows both versions and keeps your text until you choose.
-- **Safety:** rendered content is sanitised and a content security policy blocks injected scripts.
-- **Phone and tablet:** layouts adapt for iPhone and iPad.
-- Tokens are held in memory, not in browser storage. Sign-in uses `oidc-client-ts` with the authorization code flow and PKCE.
-- **Runtime settings:** the web container reads the Keycloak address, realm and client name from environment variables at startup. It writes `/config.json` and builds the `connect-src` part of the content security policy from the Keycloak address, so one image works in every environment. The chart supplies the values.
+- **Domain always visible:** each domain has its own colour and name in a band across the top, with text in black or white for contrast. The band names the domain whichever screen is open. A system admin with no role anywhere lands on System.
+- **Roles in the screens:** write controls (create, edit, move, delete, tags, restore) show for read/write and above, permanent removal and Admin for domain admin only, System for system admins. The API enforces all of it; the screens only avoid offering what would be refused.
+- **Conflicts and autosave:**
+  - Autosave sends the title and body 1.5 seconds after the last keystroke, with the version tag it last read, and the next save uses the tag the last one returned.
+  - A merged save says so. If nothing was typed while it was in flight, the merged text replaces the editor's. If typing continued, the merge would change the text under the cursor, so it is handled as a conflict.
+  - A conflict (the `Edit Conflict` 409, a 412, or a merge as above) stops autosave and shows your text and the newer version side by side, with a line difference. The newer version is read again from the document, because the 409 carries whole files, header included. You choose "Keep mine" (saved on top of the newer version) or "Take the newer version". Nothing is lost either way, as the other version stays in history.
+  - Any other failure keeps the text and says why. Leaving the screen saves what is waiting, and the browser warns about unsaved changes.
+- **Links:** a clicked link to another document is resolved by path through `GET …/documents?prefix=`, since documents are fetched by ID. A link to a document that does not exist offers to create it. `[[` lists the domain's documents once (500 per page) and filters them in the browser, then inserts an ordinary relative link.
+- **People:** the API gives actor IDs, not names. The screens show "you", an agent's name, or the start of a person's ID. Members are shown by email.
+- **Safety (F51):** markdown is rendered with raw HTML switched off, then sanitised again with DOMPurify, which also drops images, forms and styles (attachments are phase 1b). Links open in a new tab with `noopener`. The content security policy below is the third layer.
+- **Phone and tablet:** below 800 pixels the editor and preview take turns behind tabs, and tables and diffs scroll sideways. Controls are at least 36 pixels high.
+- **Paging:** one "load more" helper serves every list. The cursor parameter differs by route (`after`, `cursor`, `before`) and the answer always carries `next`. Folder listings are not paged.
+- **Sign-in:** authorization code flow with PKCE through `oidc-client-ts`. Tokens are held in memory, not in browser storage, and renewed with the refresh token before they expire (tokens last at most 5 minutes); a 401 renews once and retries once. Only the short-lived login state (the PKCE verifier) goes in `sessionStorage`, because it must survive the redirect to Keycloak, and it is deleted on return. A reload therefore passes through Keycloak again, which signs the person straight back in while their Keycloak session lives. The page the person was on is restored.
+- **Runtime settings:** the app reads `/config.json` (Keycloak address, realm and client name) before it starts. The web container writes it from environment variables at startup and builds the `connect-src` part of the content security policy from the Keycloak address, so one image works in every environment; the chart supplies the values. *Not built yet:* the container's `config.json` and the `connect-src` entry are container work, left until container builds are taken up again. In local development the Vite dev server serves `/config.json` from `SPLIT_BRAIN_DEV_KEYCLOAK_URL` and `SPLIT_BRAIN_DEV_KEYCLOAK_REALM`, defaulting to the local Keycloak.
+- **Dev realm:** `split-brain-web` allows `post.logout.redirect.uris` for `localhost:5173`, so signing out returns to the app.
+- **Not in phase 1a:** the sections API, custom fields, `status` and `source` editing, and a lookup of document titles for `[[` are not used by the screens. Registered agents are typed by name when granting a role, because only a system admin can list them.
 
 ## Target environment
 
@@ -389,4 +400,4 @@ Each step ends with something deployed and tested. Requirement numbers refer to 
 | 3 | Documents, metadata, commits, version tags, move without link rewriting | F12, F13, F22, F23, F26, F31, F35, F38, F43, F44, F46, F85, F88 |
 | 4 | Links and their rewriting on move, sections, search, index rebuild | F24, F25, F32, F36, F77–F79 |
 | 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
-| 6 | Web app | F51, F66, F67 |
+| 6 | Web app (container pieces: `config.json` and the CSP entry, still to do) | F51, F66, F67 |

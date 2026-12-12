@@ -1,31 +1,56 @@
 import { useEffect, useState } from "react";
-import { fetchHealth } from "./health";
+import { type Api, createApi } from "./api";
+import type { Auth } from "./auth";
+import { SessionContext } from "./context";
+import { Shell } from "./Shell";
+import type { Me } from "./types";
 
-type Status = "checking" | "ok" | "unavailable";
+type State =
+  | { kind: "loading" }
+  | { kind: "failed"; message: string }
+  | { kind: "ready"; me: Me; api: Api };
 
-const messages: Record<Status, string> = {
-  checking: "Checking the API…",
-  ok: "The API is running.",
-  unavailable: "The API is unavailable.",
-};
-
-export function App() {
-  const [status, setStatus] = useState<Status>("checking");
+export function App({ auth }: { auth: Auth }) {
+  const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchHealth(controller.signal)
-      .then((healthy) => setStatus(healthy ? "ok" : "unavailable"))
-      .catch(() => {
-        if (!controller.signal.aborted) setStatus("unavailable");
-      });
-    return () => controller.abort();
-  }, []);
+    let live = true;
+    (async () => {
+      await auth.start();
+      const api = createApi(auth.token);
+      const me = await api.get<Me>("/me");
+      if (live) setState({ kind: "ready", me, api });
+    })().catch((error: unknown) => {
+      if (live) setState({ kind: "failed", message: error instanceof Error ? error.message : String(error) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [auth]);
 
+  if (state.kind === "loading") return <main><p role="status">Signing in…</p></main>;
+  if (state.kind === "failed") {
+    return (
+      <main>
+        <h1>Split Brain</h1>
+        <p role="alert">Could not start: {state.message}</p>
+      </main>
+    );
+  }
+  const { api } = state;
+  const session = {
+    api,
+    me: state.me,
+    signOut: () => void auth.signOut(),
+    // Domain names and colours change in the admin screens; the shell follows.
+    refresh: async () => {
+      const me = await api.get<Me>("/me");
+      setState((now) => (now.kind === "ready" ? { ...now, me } : now));
+    },
+  };
   return (
-    <main>
-      <h1>Split Brain</h1>
-      <p role="status">{messages[status]}</p>
-    </main>
+    <SessionContext.Provider value={session}>
+      <Shell />
+    </SessionContext.Provider>
   );
 }
