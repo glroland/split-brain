@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { auth, document, emptyFolder, home, stubApi, systemAdmin, work } from "../testing";
-import { quickFile } from "./Quick";
+import { defaultName, quickFile } from "./Quick";
 
 // CodeMirror needs a real layout engine; a textarea stands in for it here.
 vi.mock("../Editor", () => ({
@@ -27,7 +27,33 @@ describe("quickFile", () => {
   });
 });
 
+describe("defaultName", () => {
+  it("is Notes - date and 12-hour time, with dots as a path cannot hold a colon", () => {
+    expect(defaultName(new Date(2026, 11, 12, 9, 43, 17))).toBe("Notes - 20261212 09.43.17 AM.md");
+    expect(defaultName(new Date(2026, 0, 2, 0, 5, 6))).toBe("Notes - 20260102 12.05.06 AM.md");
+    expect(defaultName(new Date(2026, 0, 2, 15, 5, 6))).toBe("Notes - 20260102 03.05.06 PM.md");
+  });
+});
+
 describe("Quick", () => {
+  it("offers the default name, clears it on click and puts it back if left empty", async () => {
+    stubApi([work], emptyFolder);
+    render(<App auth={auth} />);
+    const name = (await screen.findByLabelText("Document name")) as HTMLInputElement;
+    expect(name.value).toMatch(/^Notes - \d{8} \d\d\.\d\d\.\d\d [AP]M\.md$/);
+    const first = name.value;
+    fireEvent.focus(name);
+    expect(name.value).toBe("");
+    fireEvent.blur(name);
+    expect(name.value).toBe(first);
+    fireEvent.focus(name);
+    fireEvent.change(name, { target: { value: "Mine" } });
+    fireEvent.blur(name);
+    expect(name.value).toBe("Mine");
+    fireEvent.focus(name);
+    expect(name.value).toBe("Mine");
+  });
+
   it("saves a name, the top folder by default and the text, keeping .md in the name", async () => {
     const calls = stubApi([work], emptyFolder, (call) =>
       call.method === "POST" ? new Response(JSON.stringify(document(id, "Plan.md", "Plan.md", "hello")), { status: 201 }) : undefined,
@@ -35,6 +61,8 @@ describe("Quick", () => {
     render(<App auth={auth} />);
     const name = await screen.findByLabelText("Document name");
     expect(screen.getByTitle("Choose a folder").textContent).toBe("/");
+    fireEvent.focus(name);
+    expect((name as HTMLInputElement).value).toBe("");
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(name, { target: { value: "Plan.md" } });
     fireEvent.change(screen.getByLabelText("Document text"), { target: { value: "hello" } });
@@ -48,7 +76,8 @@ describe("Quick", () => {
       call.method === "POST" ? new Response(JSON.stringify(document(id, "Idea.md", "Idea.md", "")), { status: 201 }) : undefined,
     );
     render(<App auth={auth} />);
-    fireEvent.change(await screen.findByLabelText("Document name"), { target: { value: "Idea" } });
+    fireEvent.focus(await screen.findByLabelText("Document name"));
+    fireEvent.change(screen.getByLabelText("Document name"), { target: { value: "Idea" } });
     fireEvent.keyDown(screen.getByLabelText("Document name"), { key: "Enter" });
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ path: "Idea.md", title: "Idea.md" });

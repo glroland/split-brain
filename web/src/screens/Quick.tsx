@@ -24,6 +24,16 @@ function nameProblem(name: string): string | undefined {
   return undefined;
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** "Notes - 20261212 09.43.17 AM.md": the time with dots, as a colon cannot be in a path. */
+export function defaultName(now = new Date()): string {
+  const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const hour = now.getHours() % 12 || 12;
+  const time = `${pad(hour)}.${pad(now.getMinutes())}.${pad(now.getSeconds())} ${now.getHours() < 12 ? "AM" : "PM"}`;
+  return `Notes - ${date} ${time}.md`;
+}
+
 const toError = (failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure)));
 
 /**
@@ -37,7 +47,8 @@ export function Quick() {
   const { changed, reveal, revealed } = useTree();
   // Taken once, when the screen opens: where the person was looking.
   const [folder, setFolder] = useState(() => revealed?.folder ?? "");
-  const [name, setName] = useState("");
+  const [first] = useState(() => defaultName());
+  const [name, setName] = useState(first);
   const [body, setBody] = useState("");
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<Error>();
@@ -46,6 +57,9 @@ export function Quick() {
   const saved = useRef(false);
   const bodyRef = useRef(body);
   bodyRef.current = body;
+
+  // The cursor starts in the text; the name is there to accept or replace.
+  useEffect(() => editor.current?.focus(), []);
 
   const problem = nameProblem(name);
   const ready = name.trim() !== "" && !problem;
@@ -88,7 +102,8 @@ export function Quick() {
         placeholder="Untitled.md"
         value={name}
         maxLength={200}
-        autoFocus
+        onFocus={() => name === first && setName("")}
+        onBlur={() => name.trim() === "" && setName(first)}
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {

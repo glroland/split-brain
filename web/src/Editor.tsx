@@ -14,6 +14,8 @@ export interface EditorHandle {
   setValue(text: string): void;
   /** Applies a toolbar action to the selected text. */
   format(command: MarkupCommand): void;
+  /** Puts the keyboard cursor in the text. */
+  focus(): void;
 }
 
 export interface LinkTarget {
@@ -52,6 +54,9 @@ export function Editor({ ref, initialValue, mode, language = "markdown", from, o
       const current = view.current;
       if (!current) return;
       current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: text } });
+    },
+    focus() {
+      view.current?.focus();
     },
     format(command) {
       const current = view.current;
