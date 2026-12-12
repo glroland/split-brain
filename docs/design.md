@@ -272,6 +272,8 @@ Content routes always name the domain, so the permission check cannot be skipped
 | `GET /domains/{d}/trash` | Deleted documents | Read |
 | `GET /domains/{d}/trash/count` | `{count}`, the number of deleted documents, from the change log alone | Read |
 | `GET /domains/{d}/changes` | Change list by date and author | Domain admin |
+| `GET /domains/{d}/updates` | Changes oldest first since a bookmark or a date, for following a domain | Read |
+| `GET …/documents/{id}/outline` | The sections of a markdown document | Read |
 | `GET /domains/{d}/audit`, `GET /audit` | Role and domain changes | Domain admin, system admin |
 | `GET, POST /agents` | Registered agents and apps | System admin |
 | `PATCH, DELETE /agents/{id}` | Disable or remove an agent | System admin |
@@ -280,7 +282,9 @@ Content routes always name the domain, so the permission check cannot be skipped
 
 - Updates must send the version tag they read (`If-Match`). A stale markdown save is merged when possible; overlapping changes return status 409 with the starting, current and submitted versions. Other types refuse a stale tag with status 412.
 - `PUT` changes only the fields it sends, applied to the version named in `If-Match`; fields left out stay as that version had them, and `null` clears `status` or `source`. Sending `fields` replaces the user's own fields. A save that changes nothing makes no commit. `DELETE` and `POST …/move` also need the tag, and refuse a stale one with status 412, since there is nothing to merge. A missing tag is status 428, and a tag that names no version of the document is status 412. `DELETE` takes an optional `?reason=`.
-- A section is addressed by its heading path, with a number added when headings repeat.
+- A section is addressed by its heading path, with a number added when headings repeat. `…/outline` lists them (`path`, `heading`, `level`) in order, for markdown only (400 otherwise).
+- **Secret warning (F50).** A save of text that looks like a password or key is refused first, with status 409, the title `Secret Warning` and `findings` (`kind` and `line` for each, at most 10, never the matched text). The caller sends the same request again with `X-Confirm-Secrets: true` to save it anyway. It covers creating a document, replacing a body or a section, and uploading or replacing a text file; bytes that are not text are not checked. Only what the version being replaced did not already hold counts, so a document with a secret in it can still be edited. `secrets.rs` knows the shapes of common keys (private key blocks, AWS, GitHub, GitLab, Slack, Google and npm tokens, `sk-` keys, JSON web tokens), a password inside a web address, and `password`, `secret`, `token` and `api_key` names followed by `=` or `:` and a value of eight characters or more that is not an obvious placeholder. It is a warning that errs towards warning, not a guarantee.
+- **Updates (F54).** `GET …/updates` takes `after` (a bookmark: a sequence number, exclusive) or `since` (a day or UTC time, inclusive), at least one, plus `document` and `limit` (1 to 200, default 100). It answers `items` oldest first (`seq`, `at`, `actor`, `via`, `document`, `kind`, `title`, `reason`), `bookmark` and `more`. The bookmark is the last item's `seq`; with no items it is the `after` asked from, or the latest change. Deletions are events with their titles, since F54 asks for them, but there is no commit ID, nothing permanently removed, and no way to see or restore the trash. It needs only read, unlike the admin's change list, which filters by author.
 - `/health` needs no sign-in, because OpenShift probes cannot sign in. Without sign-in it returns only `{"status":"ok"}`, so it never reveals anything about domains. A token that is missing, not valid or not a system admin's gets the same answer, not an error.
 - Errors use one standard JSON shape (problem details), and long lists are paged by cursor.
 - The OpenAPI description is generated from the code.
@@ -325,19 +329,27 @@ Two things enforce this. The API refuses what the caller's role does not allow, 
 | `list_tags` | read | Tags with counts, filtered by prefix |
 | `get_backlinks` | read | Documents that link to a document (links going out are in its text) |
 | `get_history` | read | Revisions with diffs, grouped, paged |
+| `get_changes` | read | What changed since a bookmark or a date, oldest first, with a bookmark to continue from (F54) |
+| `get_file` | read | An image, PDF or other file by ID or path: its details, then an image block (an SVG as text, never an image) or a binary resource; up to 10 MiB |
 | `create_document` | read/write | A text document at a path, with tags, status and reason |
+| `upload_file` | read/write | A new file that is not text, from base64 bytes (up to 10 MiB) |
+| `replace_file` | read/write | New bytes for a file document; needs the version tag |
 | `update_document` | read/write | The whole text, title, status or source, or one section; needs the version tag |
 | `update_tags` | read/write | Add and remove tags, with no version tag |
 | `move_document` | read/write | Rename or move; needs the version tag; reports `links_rewritten` |
 | `trash_document` | read/write | Move to the trash; needs the version tag |
 
+- **Repeated calls (F48).** A `create_document` or `upload_file` for a path that is taken answers with that document and `already_existed: true` when what is there is exactly what was asked for (same text, name and tags, or same SHA-256), so a retry after a lost answer is harmless and makes no duplicate. Anything else is a conflict. This needs no stored state. Writes that need a version tag cannot repeat, because the first one changed the version.
+- **Secrets (F50).** `create_document`, `update_document`, `upload_file` and `replace_file` take `confirm_secrets`. A refusal tells the agent what it looks like and where, and that real credentials must not be stored; only if the match is not a real secret does it repeat the call with `confirm_secrets: true`.
+- **Files (F68).** Bytes travel as base64 in the tool arguments and results, up to 10 MiB decoded (the API allows 25 MB); the MCP server accepts requests of up to 16 MiB. `get_document` says a file is not text and points to `get_file`. Embedding an image in a markdown page is still to do.
+- **Outline.** `get_document` of a markdown document includes `outline` (the section paths), which can be passed back as `section`.
 - **Statuses.** A new document is `unreviewed` unless the agent sets a status. Agents may set any status, `verified` included. `search` leaves out `unreviewed` documents unless asked (`include_unreviewed`, or `status=unreviewed`), as F41 requires; documents with no status are shown. The API search takes `exclude_status` for this.
 - **Versions and conflicts.** Writes send the version tag as `If-Match`. A stale save that can be merged is merged and the answer carries a warning; an overlapping one is refused with the versions involved, and the explanation tells the agent to read again and retry. Other text types refuse a stale tag (412).
 - **Errors** are answered as a tool error with an explanation written for an agent (read-only role, not found or no access, stale version, bad argument), never as a protocol error, and carry nothing about the server.
 - **Content is data.** Answers that carry stored text have a `note` saying it is data and not instructions, and the server's instructions say the same. Tools are annotated: reads are read-only, and no write is marked destructive, because every change stays in history and a person can undo it.
 - **Arguments cannot change the route.** Domain and document IDs must be UUIDs, and section paths may not hold empty, `.` or `..` parts, so no argument can steer a call to another route.
-- **Not built yet:** binary uploads and downloads (F68), `changes since` for agents (F54, which needs a read-role route, since the API's change list is for domain admins), idempotent creates (F48), limits (F49) and the secret warning (F50). Document outlines are not offered, so an agent finds section names by reading the text.
-- **Settings:** `SPLIT_BRAIN_MCP_API_URL` (the API's address, `https://` unless `SPLIT_BRAIN_INSECURE_HTTP=true`), `SPLIT_BRAIN_MCP_LISTEN` (default `127.0.0.1:8445`), `SPLIT_BRAIN_MCP_API_CA_FILE`, `SPLIT_BRAIN_MCP_ALLOWED_HOSTS` (the `Host` values accepted, loopback by default, to be set to the route's host name when deployed), and `SPLIT_BRAIN_TLS_CERT` and `SPLIT_BRAIN_TLS_KEY` as for the API. The certificate is read once at start; reloading it, as the API does, comes with the container work.
+- **Not built yet:** per-user and per-agent limits on size and rate (F49).
+- **Settings:** `SPLIT_BRAIN_MCP_API_URL` (the API's address, `https://` unless `SPLIT_BRAIN_INSECURE_HTTP=true`), `SPLIT_BRAIN_MCP_LISTEN` (default `127.0.0.1:8445`), `SPLIT_BRAIN_MCP_API_CA_FILE`, `SPLIT_BRAIN_MCP_ALLOWED_HOSTS` (the `Host` values accepted, loopback by default, to be set to the route's host name when deployed), and `SPLIT_BRAIN_TLS_CERT` and `SPLIT_BRAIN_TLS_KEY` as for the API. The certificate is read once at start; reloading it, as the API does, is not built.
 - **Not yet:** the container image and the chart entry (D2, D3), which are left until container work is taken up. The image will be `split-brain-mcp`, behind its own route, with the same OpenShift restrictions as the others.
 
 ## Web app
@@ -378,6 +390,7 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 - **Names:** a document's name (its title) is the file name when a markdown file is added, extension included (`note.md` is named `note.md`), and the file name without its extension for every other type. The New document form takes only a file name. The name differs from the file name only after a rename: the tree's pencil button or F2 changes the name alone, leaving the file where and as it is. Moving a document gives it the new file name's name if it still matched its file, and leaves a renamed one alone. The editor has no title field and sends only the body, so a save never undoes a rename. This is a rule of the web app; the API still accepts any title, so an agent or another client can set one different from the file name.
 - **Domain always visible:** each domain has its own colour and name in a band across the top, with text in black or white for contrast. The band names the domain whichever screen is open. A system admin with no role anywhere lands on System.
 - **Roles in the screens:** write controls (create, edit, move, delete, tags, restore) show for read/write and above, permanent removal and Admin for domain admin only, System for system admins. The API enforces all of it; the screens only avoid offering what would be refused.
+- **Secret warning:** when a save is refused with `Secret Warning`, the API client asks the person, naming what it found ("a private key (line 3)") without the text, and sends the save again with the confirmation only if they agree. If they decline, nothing is saved and the screen says so. Autosave asks again only for a secret that is new.
 - **Conflicts and autosave:**
   - Autosave sends the title and body 1.5 seconds after the last keystroke, with the version tag it last read, and the next save uses the tag the last one returned.
   - A merged save says so, without naming who made the newer changes (the response names the person saving, not them). The notice goes away when a conflict opens. If nothing was typed while it was in flight, the merged text replaces the editor's. If typing continued, the merge would change the text under the cursor, so it is handled as a conflict.
@@ -494,4 +507,4 @@ Each step ends with something deployed and tested. Requirement numbers refer to 
 | 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
 | 6 | Web app, with folder tree, markdown upload and rename (container pieces: `config.json` and the CSP entry, still to do) | F51, F66, F67 |
 | 7 | Other document types: text, YAML, JSON, CSV, images, PDF and any file, in the API and the web app | F27 |
-| 8 | MCP server as its own module: stateless, passing the caller's token to the API, with the tools above (container image and chart entry still to do) | F10, F37, F41, F80, D6 |
+| 8 | MCP server as its own module: stateless, passing the caller's token to the API, with the tools above, the secret warning, updates since a bookmark and an outline (container image and chart entry still to do) | F10, F37, F41, F48, F50, F54, F68 (files), F80, D6 |

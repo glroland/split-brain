@@ -17,6 +17,7 @@ pub mod repo;
 pub mod restore;
 pub mod revisions;
 pub mod routes;
+pub mod secrets;
 pub mod state;
 pub mod store;
 pub mod tls;

@@ -315,6 +315,17 @@ impl Agent {
         self.service.list_all_tools().await.unwrap()
     }
 
+    /// The whole result of a call, content blocks included.
+    pub async fn raw(&self, tool: &'static str, arguments: Value) -> rmcp::model::CallToolResult {
+        self.service
+            .call_tool(
+                CallToolRequestParams::new(tool)
+                    .with_arguments(arguments.as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap_or_else(|err| panic!("{tool}: {err}"))
+    }
+
     pub async fn call(&self, tool: &'static str, arguments: Value) -> Answer {
         let result = self
             .service

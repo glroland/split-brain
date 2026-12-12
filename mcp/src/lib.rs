@@ -29,11 +29,15 @@ use crate::{api::Api, tools::SplitBrain};
 /// How long open requests may take to finish after a shutdown signal.
 pub const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// A file of the most an agent may send, in base64, with room for the rest.
+const MAX_REQUEST_BYTES: usize = 16 * 1024 * 1024;
+
 pub fn router(api: Arc<Api>, allowed_hosts: Vec<String>, shutdown: CancellationToken) -> Router {
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
         .with_allowed_hosts(allowed_hosts)
+        .with_max_request_body_bytes(MAX_REQUEST_BYTES)
         .with_cancellation_token(shutdown);
     let service = StreamableHttpService::new(
         move || Ok(SplitBrain::new(api.clone())),

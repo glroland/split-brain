@@ -34,6 +34,7 @@ pub fn router() -> Router<Shared> {
         .route("/api/v1/domains/{d}/trash", get(trash))
         .route("/api/v1/domains/{d}/trash/count", get(trash_count))
         .route("/api/v1/domains/{d}/changes", get(changes))
+        .route("/api/v1/domains/{d}/updates", get(updates))
 }
 
 #[derive(Deserialize)]
@@ -144,6 +145,68 @@ fn cursor_number(cursor: Option<String>) -> Result<Option<i64>, ApiError> {
                 .map_err(|_| ApiError::BadRequest("that is not a cursor".into()))
         })
         .transpose()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdatesQuery {
+    after: Option<String>,
+    since: Option<String>,
+    document: Option<String>,
+    limit: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct Updates {
+    items: Vec<docs::UpdateEntry>,
+    /// Pass as `after` to get what comes next. It is the last change returned,
+    /// or, when there are none, the one asked from (or the latest change).
+    bookmark: i64,
+    /// True when the page was full, so there may be more.
+    more: bool,
+}
+
+/// What changed in the domain, oldest first, since a bookmark or a date (F54).
+/// Deletions are included as events, with their titles, but the trash itself,
+/// and anything permanently removed, stays out of a reader's reach.
+async fn updates(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Params(query): Params<UpdatesQuery>,
+) -> Result<Json<Updates>, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    let after = cursor_number(query.after)?;
+    let since = query.since.as_deref().map(index::clean_date).transpose()?;
+    if after.is_none() && since.is_none() {
+        return Err(ApiError::BadRequest(
+            "give `after` (a bookmark from an earlier answer) or `since` (a day or UTC time)"
+                .into(),
+        ));
+    }
+    let limit = query.limit.as_deref().map_or(Ok(100), page_size)?;
+    let document = query.document.as_deref().map(document_id).transpose()?;
+    let items = docs
+        .updates(docs::UpdateFilter {
+            after,
+            since,
+            document,
+            limit,
+        })
+        .await?;
+    let bookmark = match items.last() {
+        Some(last) => last.seq,
+        None => match after {
+            Some(after) => after,
+            None => docs.latest_change().await?,
+        },
+    };
+    let more = items.len() == limit;
+    Ok(Json(Updates {
+        items,
+        bookmark,
+        more,
+    }))
 }
 
 async fn trash(

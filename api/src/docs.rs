@@ -18,7 +18,9 @@ use serde_yaml_ng::Mapping;
 mod history;
 
 pub(crate) use history::scrub_file;
-pub use history::{ChangeEntry, ChangeFilter, Group, Revision, RevisionPage, TrashEntry};
+pub use history::{
+    ChangeEntry, ChangeFilter, Group, Revision, RevisionPage, TrashEntry, UpdateEntry, UpdateFilter,
+};
 
 use crate::{
     db::Db,
@@ -147,6 +149,14 @@ pub struct SectionView {
     /// The section as written, heading line included.
     pub content: String,
     pub version: String,
+}
+
+#[derive(Serialize)]
+pub struct OutlineEntry {
+    /// The address of the section, as `…/sections/{path}` takes it.
+    pub path: String,
+    pub heading: String,
+    pub level: usize,
 }
 
 #[derive(Serialize)]
@@ -380,6 +390,27 @@ impl Docs {
     ) -> Result<DocumentView, ApiError> {
         self.run(move |docs| docs.tags_now(&actor, &id, &add, &remove, reason.as_deref()))
             .await
+    }
+
+    /// The sections of a markdown document, in order.
+    pub async fn outline(&self, id: String) -> Result<Vec<OutlineEntry>, ApiError> {
+        self.run(move |docs| {
+            let _guard = lock(&docs.write);
+            let repo = docs.repo()?;
+            let (_, _, document) = docs.load(&repo, &id)?;
+            if document.header.kind != "markdown" {
+                return Err(ApiError::BadRequest("only markdown has sections".into()));
+            }
+            Ok(markdown::sections(&document.body)
+                .into_iter()
+                .map(|section| OutlineEntry {
+                    path: section.path,
+                    heading: section.heading,
+                    level: section.level,
+                })
+                .collect())
+        })
+        .await
     }
 
     pub async fn section(&self, id: String, section: String) -> Result<SectionView, ApiError> {

@@ -7,19 +7,23 @@ use common::Stack;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 12] = [
+const TOOLS: [&str; 16] = [
     "browse",
     "create_document",
     "get_backlinks",
+    "get_changes",
     "get_document",
+    "get_file",
     "get_history",
     "list_domains",
     "list_tags",
     "move_document",
+    "replace_file",
     "search",
     "trash_document",
     "update_document",
     "update_tags",
+    "upload_file",
 ];
 
 struct Setup {
@@ -65,7 +69,9 @@ async fn an_agent_has_exactly_these_tools_and_none_that_administer_or_remove() {
     let reads = [
         "browse",
         "get_backlinks",
+        "get_changes",
         "get_document",
+        "get_file",
         "get_history",
         "list_domains",
         "list_tags",

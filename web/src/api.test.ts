@@ -54,6 +54,27 @@ describe("api", () => {
     expect(error.message).toBe("Conflict: the domain is archived");
   });
 
+  it("asks before saving what looks like a secret, and sends the confirmation only if told to", async () => {
+    const warning = () =>
+      problem(409, { title: "Secret Warning", status: 409, findings: [{ kind: "private key", line: 3 }] });
+    const fetch = stub(warning(), Response.json({ id: "x" }, { status: 201 }));
+    const ask = vi.fn((_message: string) => true);
+    const reply = await createApi(async () => "t", ask).request("POST", "/d", { body: { a: 1 } });
+    expect(reply.status).toBe(201);
+    expect(ask.mock.calls[0]?.[0]).toContain("private key (line 3)");
+    const [, retried] = fetch.mock.calls[1] as unknown as [string, RequestInit];
+    expect(retried.headers).toMatchObject({ "X-Confirm-Secrets": "true" });
+    expect((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].headers).not.toHaveProperty("X-Confirm-Secrets");
+
+    const declined = stub(warning());
+    const error = (await createApi(async () => "t", () => false)
+      .request("POST", "/d", { body: {} })
+      .catch((e: unknown) => e)) as ApiError;
+    expect(error.isSecretWarning).toBe(true);
+    expect(error.message).toContain("Not saved");
+    expect(declined).toHaveBeenCalledTimes(1);
+  });
+
   it("copes with 204 and with a failure that is not JSON", async () => {
     stub(new Response(null, { status: 204 }), new Response("<html>", { status: 502 }));
     const api = createApi(async () => "t");

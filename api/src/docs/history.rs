@@ -62,6 +62,31 @@ pub struct TrashEntry {
     pub seq: i64,
 }
 
+/// One change, as a reader sees it: no commit, and never a document that was
+/// permanently removed.
+#[derive(Serialize)]
+pub struct UpdateEntry {
+    /// The bookmark: pass the last one as `after` to continue.
+    pub seq: i64,
+    pub at: String,
+    pub actor: String,
+    pub via: Option<String>,
+    pub document: String,
+    pub kind: String,
+    pub title: String,
+    pub reason: Option<String>,
+}
+
+#[derive(Default)]
+pub struct UpdateFilter {
+    /// Exclusive: changes after this sequence number.
+    pub after: Option<i64>,
+    /// Inclusive: changes at or after this day or time.
+    pub since: Option<String>,
+    pub document: Option<String>,
+    pub limit: usize,
+}
+
 #[derive(Default)]
 pub struct ChangeFilter {
     /// Inclusive.
@@ -144,6 +169,56 @@ impl Docs {
 
     pub async fn changes(&self, filter: ChangeFilter) -> Result<Vec<ChangeEntry>, ApiError> {
         self.state.call(move |conn| changes(conn, &filter)).await
+    }
+
+    /// Changes oldest first, from a bookmark or a date, for a reader to follow.
+    pub async fn updates(&self, filter: UpdateFilter) -> Result<Vec<UpdateEntry>, ApiError> {
+        self.state
+            .call(move |conn| {
+                let mut sql = String::from(
+                    "SELECT seq, at, actor, via, document, kind, title, reason
+                     FROM changes WHERE removed = 0 AND seq > ?",
+                );
+                let mut args: Vec<rusqlite::types::Value> = vec![filter.after.unwrap_or(0).into()];
+                if let Some(since) = &filter.since {
+                    sql.push_str(" AND at >= ?");
+                    args.push(since.clone().into());
+                }
+                if let Some(document) = &filter.document {
+                    sql.push_str(" AND document = ?");
+                    args.push(document.clone().into());
+                }
+                sql.push_str(" ORDER BY seq ASC LIMIT ?");
+                args.push((filter.limit as i64).into());
+                let mut statement = conn.prepare(&sql)?;
+                let rows = statement.query_map(rusqlite::params_from_iter(args), |row| {
+                    Ok(UpdateEntry {
+                        seq: row.get(0)?,
+                        at: row.get(1)?,
+                        actor: row.get(2)?,
+                        via: row.get(3)?,
+                        document: row.get(4)?,
+                        kind: row.get(5)?,
+                        title: row.get(6)?,
+                        reason: row.get(7)?,
+                    })
+                })?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+
+    /// The sequence number of the latest change, or 0 for none yet.
+    pub async fn latest_change(&self) -> Result<i64, ApiError> {
+        self.state
+            .call(|conn| {
+                Ok(
+                    conn.query_row("SELECT COALESCE(MAX(seq), 0) FROM changes", [], |row| {
+                        row.get(0)
+                    })?,
+                )
+            })
+            .await
     }
 
     /// Removes the document from history and indexes for good. `system` holds

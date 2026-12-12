@@ -19,6 +19,7 @@ use crate::{
     index::{self, Summary},
     policy::Action,
     routes::{Body, Params, Shared, require},
+    secrets,
     store::Domain,
 };
 
@@ -60,6 +61,7 @@ pub fn router() -> Router<Shared> {
             "/api/v1/domains/{d}/documents/{id}/backlinks",
             get(backlinks),
         )
+        .route("/api/v1/domains/{d}/documents/{id}/outline", get(outline))
         .route("/api/v1/domains/{d}/search", get(search))
         .route("/api/v1/domains/{d}/tags", get(list_tags))
         .route(
@@ -96,6 +98,28 @@ pub(crate) fn document_id(id: &str) -> Result<String, ApiError> {
     Uuid::parse_str(id)
         .map(|id| id.to_string())
         .map_err(|_| ApiError::NotFound)
+}
+
+/// Whether the caller has seen the secret warning and wants to save anyway.
+fn secrets_confirmed(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-confirm-secrets")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
+}
+
+/// Warns before saving text that looks like a password or key and that the
+/// version it replaces did not already hold (F50).
+fn guard_secrets(headers: &HeaderMap, old: &str, new: &str) -> Result<(), ApiError> {
+    if secrets_confirmed(headers) {
+        return Ok(());
+    }
+    let found = secrets::new_findings(old, new);
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(ApiError::SecretWarning(found))
+    }
 }
 
 fn tagged(status: StatusCode, version: &str, body: impl Serialize) -> Response {
@@ -149,10 +173,12 @@ async fn create_document(
     State(state): State<Shared>,
     caller: Caller,
     Path(domain): Path<String>,
+    headers: HeaderMap,
     Body(body): Body<NewBody>,
 ) -> Result<Response, ApiError> {
     let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
     document::check_path(&body.path)?;
+    guard_secrets(&headers, "", &body.body)?;
     let new = NewDocument {
         path: body.path,
         title: document::clean_title(&body.title)?,
@@ -206,11 +232,17 @@ async fn upload_file(
     State(state): State<Shared>,
     caller: Caller,
     Path(domain): Path<String>,
+    headers: HeaderMap,
     Params(query): Params<UploadQuery>,
     bytes: Bytes,
 ) -> Result<Response, ApiError> {
     let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
     document::check_path(&query.path)?;
+    if document::is_text(document::kind_of(&query.path))
+        && let Ok(text) = std::str::from_utf8(&bytes)
+    {
+        guard_secrets(&headers, "", text)?;
+    }
     if document::kind_of(&query.path) == "markdown" {
         return Err(ApiError::BadRequest(
             "markdown is created as text, with a body".into(),
@@ -314,6 +346,15 @@ async fn replace_content(
     let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
     let id = document_id(&id)?;
     let tag = version_from(&headers)?;
+    if let Ok(text) = std::str::from_utf8(&bytes)
+        && !secrets_confirmed(&headers)
+    {
+        let current = docs.get(id.clone()).await?;
+        if document::is_text(&current.kind) {
+            let old = docs.content(id.clone()).await?;
+            guard_secrets(&headers, &String::from_utf8_lossy(&old.bytes), text)?;
+        }
+    }
     let saved = docs
         .replace_content(
             actor(&caller),
@@ -362,6 +403,12 @@ async fn replace_document(
     let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
     let id = document_id(&id)?;
     let tag = version_from(&headers)?;
+    if let Some(new) = &body.body
+        && !secrets_confirmed(&headers)
+    {
+        let current = docs.get(id.clone()).await?;
+        guard_secrets(&headers, &current.body, new)?;
+    }
     let edit = Replace {
         title: body
             .title
@@ -561,6 +608,10 @@ async fn replace_section(
     let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
     let id = document_id(&id)?;
     let tag = version_from(&headers)?;
+    if !secrets_confirmed(&headers) {
+        let current = docs.get(id.clone()).await?;
+        guard_secrets(&headers, &current.body, &body.content)?;
+    }
     let edit = Replace {
         section: Some((section, body.content)),
         reason: reason(body.reason.as_deref())?,
@@ -569,6 +620,15 @@ async fn replace_section(
     let saved = docs.replace(actor(&caller), id, tag, edit).await?;
     let version = saved.document.version.clone();
     Ok(tagged(StatusCode::OK, &version, saved))
+}
+
+async fn outline(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+) -> Result<Json<Vec<docs::OutlineEntry>>, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    Ok(Json(docs.outline(document_id(&id)?).await?))
 }
 
 // ----- tags, search and links -----

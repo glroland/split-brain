@@ -22,6 +22,8 @@ pub enum ApiError {
     PreconditionFailed(String),
     /// Overlapping edits: the starting, current and submitted versions.
     EditConflict(serde_json::Value),
+    /// The text looks like it holds a password or key; the caller may confirm.
+    SecretWarning(Vec<crate::secrets::Finding>),
     Internal,
 }
 
@@ -94,6 +96,21 @@ impl IntoResponse for ApiError {
                 }
                 *response.body_mut() = axum::body::Body::from(body.to_string());
                 response
+            }
+            Self::SecretWarning(findings) => {
+                let body = serde_json::json!({
+                    "title": "Secret Warning",
+                    "status": 409,
+                    "detail": "this looks like it contains a password or key; \
+                               send X-Confirm-Secrets: true to save it anyway",
+                    "findings": findings,
+                });
+                (
+                    StatusCode::CONFLICT,
+                    [(header::CONTENT_TYPE, "application/problem+json")],
+                    body.to_string(),
+                )
+                    .into_response()
             }
             Self::Internal => problem(StatusCode::INTERNAL_SERVER_ERROR, "Internal Error", None),
         }

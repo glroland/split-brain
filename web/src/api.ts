@@ -14,6 +14,22 @@ export class ApiError extends Error {
   get isEditConflict(): boolean {
     return this.status === 409 && this.title === "Edit Conflict";
   }
+
+  /** The text looks like it holds a password or key, and was not saved. */
+  get isSecretWarning(): boolean {
+    return this.status === 409 && this.title === "Secret Warning";
+  }
+}
+
+interface SecretFinding {
+  kind: string;
+  line: number;
+}
+
+/** What the API found, in words: "a private key (line 3), a password or key (line 7)". */
+export function describeFindings(body: Record<string, unknown>): string {
+  const found = Array.isArray(body.findings) ? (body.findings as SecretFinding[]) : [];
+  return found.map((one) => `${one.kind} (line ${one.line})`).join(", ");
 }
 
 export interface Page<T> {
@@ -35,6 +51,8 @@ export interface RequestOptions {
   raw?: Blob;
   /** Sent as If-Match. */
   version?: string;
+  /** Sent when the person has seen the warning that the text looks like a secret. */
+  confirmSecrets?: boolean;
   signal?: AbortSignal;
 }
 
@@ -57,13 +75,21 @@ function queryString(query: RequestOptions["query"]): string {
   return text ? `?${text}` : "";
 }
 
-/** The API over `fetch`, signing each call and retrying once on a 401. */
-export function createApi(token: (renew?: boolean) => Promise<string>): Api {
+/**
+ * The API over `fetch`, signing each call and retrying once on a 401. When the
+ * API warns that a save looks like it holds a password or key (F50), `confirm`
+ * asks the person, and the save is sent again only if they agree.
+ */
+export function createApi(
+  token: (renew?: boolean) => Promise<string>,
+  confirm: (message: string) => boolean = (message) => window.confirm(message),
+): Api {
   async function send(method: string, path: string, options: RequestOptions, renew: boolean) {
     const headers: Record<string, string> = { Authorization: `Bearer ${await token(renew)}` };
     if (options.raw !== undefined) headers["Content-Type"] = "application/octet-stream";
     else if (options.body !== undefined) headers["Content-Type"] = "application/json";
     if (options.version) headers["If-Match"] = `"${options.version}"`;
+    if (options.confirmSecrets) headers["X-Confirm-Secrets"] = "true";
     return fetch(`${root}${path}${queryString(options.query)}`, {
       method,
       headers,
@@ -93,7 +119,20 @@ export function createApi(token: (renew?: boolean) => Promise<string>): Api {
         body = undefined;
       }
     }
-    if (!response.ok) throw problem(response, body);
+    if (!response.ok) {
+      const failure = problem(response, body);
+      if (failure.isSecretWarning && method !== "GET" && !options.confirmSecrets) {
+        const message = `This looks like it contains a password or key: ${describeFindings(failure.body)}.\n\nSave it anyway?`;
+        if (confirm(message)) return request<T>(method, path, { ...options, confirmSecrets: true });
+        throw new ApiError(
+          failure.status,
+          failure.title,
+          `Not saved: it looks like it contains a password or key (${describeFindings(failure.body)})`,
+          failure.body,
+        );
+      }
+      throw failure;
+    }
     const etag = response.headers.get("ETag");
     return { data: body as T, status: response.status, version: etag?.replace(/^W\//, "").replace(/"/g, "") };
   }
