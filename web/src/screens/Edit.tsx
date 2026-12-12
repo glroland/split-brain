@@ -9,7 +9,7 @@ import { useLoad } from "../hooks";
 import { CodeBar, FormatBar } from "../FormatBar";
 import { Link, Problem } from "../Link";
 import { MarkdownView } from "../MarkdownView";
-import { isTextKind, languageFor } from "../names";
+import { isTableKind, isTextKind, languageFor } from "../names";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Saved, type Summary } from "../types";
 
@@ -55,7 +55,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   const [csvView, setCsvView] = useState<CsvView>("table");
   // The markdown editor, its toolbar and the preview are only for markdown.
   const isMarkdown = initial.type === "markdown";
-  const isTable = initial.type === "csv" && csvView === "table";
+  const isTable = isTableKind(initial.type) && csvView === "table";
 
   const draftRef = useRef(draft);
   const version = useRef(initial.version);
@@ -209,7 +209,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
         <span role="status">{label[status.kind]}</span>{" "}
         <button type="button" onClick={() => void save()} disabled={status.kind === "conflict"}>Save</button>{" "}
         <button type="button" onClick={() => void done()} disabled={status.kind === "conflict"}>Done</button>{" "}
-        {initial.type === "csv" && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
+        {isTableKind(initial.type) && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
         {isMarkdown && (
           <span role="group" aria-label="View" className="modes">
             <button type="button" aria-pressed={mode === "visual"} onClick={() => setMode("visual")}>Visual</button>
@@ -232,7 +232,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
           {isMarkdown && <FormatBar onFormat={(command) => editor.current?.format(command)} />}
           <CodeBar kind={initial.type} editor={editor} />
           {isTable ? (
-            <CsvTable value={draft} onChange={change} />
+            <CsvTable value={draft} onChange={change} delimiter={initial.type === "tsv" ? "\t" : ","} />
           ) : (
             <div className="panes" data-pane={pane} data-mode={isMarkdown ? mode : "raw"}>
               <Editor

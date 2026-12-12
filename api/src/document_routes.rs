@@ -271,14 +271,18 @@ async fn get_content(
             headers.insert(name, value);
         }
     };
-    let text = found.media_type.starts_with("text/")
-        || found.media_type.ends_with("json")
-        || found.media_type.ends_with("yaml");
+    let text = document::is_text_media(&found.media_type);
+    // HTML is stored and shown as text, never as a page, whatever it holds.
+    let sent = if found.media_type == "text/html" {
+        "text/plain"
+    } else {
+        found.media_type.as_str()
+    };
     set(
         headers,
         header::CONTENT_TYPE,
         if text {
-            format!("{}; charset=utf-8", found.media_type)
+            format!("{sent}; charset=utf-8")
         } else {
             found.media_type.clone()
         },

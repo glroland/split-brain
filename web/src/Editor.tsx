@@ -1,23 +1,30 @@
 import { autocompletion, type CompletionContext } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { css } from "@codemirror/lang-css";
+import { html } from "@codemirror/lang-html";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
+import { xml } from "@codemirror/lang-xml";
 import { yaml } from "@codemirror/lang-yaml";
+import { diff } from "@codemirror/legacy-modes/mode/diff";
+import { properties } from "@codemirror/legacy-modes/mode/properties";
+import { stex } from "@codemirror/legacy-modes/mode/stex";
+import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { lintGutter } from "@codemirror/lint";
-import { foldGutter, foldKeymap, indentOnInput, syntaxHighlighting, bracketMatching } from "@codemirror/language";
+import { foldGutter, foldKeymap, indentOnInput, StreamLanguage, syntaxHighlighting, bracketMatching } from "@codemirror/language";
 import { type Extension, Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { useEffect, useImperativeHandle, useRef } from "react";
 import { codeHighlight } from "./highlight";
 import { formatJson, problemMarks } from "./lint";
 import { relativeLink } from "./links";
+import type { EditorLanguage } from "./names";
 import { applyMarkup, type MarkupCommand } from "./markup";
 import { visualMarkdown } from "./visual";
 
 export type EditorMode = "visual" | "raw";
 
 /** What the text is edited as. Markdown has its own extras; the rest are code or plain text. */
-export type EditorLanguage = "markdown" | "plain" | "yaml" | "json";
 
 export interface EditorHandle {
   setValue(text: string): void;
@@ -50,6 +57,32 @@ interface Props {
 }
 
 const escapeTitle = (title: string) => title.replace(/[[\]\\]/g, "\\$&");
+
+/** The CodeMirror language for a code type. JSON Lines has none of its own: it is checked line by line instead. */
+function codeLanguage(kind: Exclude<EditorLanguage, "markdown" | "plain">): Extension {
+  switch (kind) {
+    case "yaml":
+      return yaml();
+    case "json":
+      return json();
+    case "xml":
+      return xml();
+    case "html":
+      return html();
+    case "css":
+      return css();
+    case "toml":
+      return StreamLanguage.define(toml);
+    case "config":
+      return StreamLanguage.define(properties);
+    case "latex":
+      return StreamLanguage.define(stex);
+    case "diff":
+      return StreamLanguage.define(diff);
+    case "jsonl":
+      return [];
+  }
+}
 
 /** CodeMirror 6, with `[[` offering documents and inserting an ordinary link. */
 export function Editor({ ref, initialValue, mode, language = "markdown", from, onChange, onSave, findLinks }: Props) {
@@ -108,20 +141,18 @@ export function Editor({ ref, initialValue, mode, language = "markdown", from, o
     switch (kind) {
       case "markdown":
         return [markdown(), autocompletion({ override: [complete] })];
-      case "yaml":
-      case "json":
+      case "plain":
+        return [];
+      default:
         return [
-          kind === "yaml" ? yaml() : json(),
-          problemMarks(kind),
-          lintGutter(),
+          codeLanguage(kind),
+          ...(kind === "yaml" || kind === "json" || kind === "jsonl" || kind === "xml" ? [problemMarks(kind), lintGutter()] : []),
           syntaxHighlighting(codeHighlight),
           foldGutter(),
           bracketMatching(),
           indentOnInput(),
           keymap.of(foldKeymap),
         ];
-      default:
-        return [];
     }
   };
 

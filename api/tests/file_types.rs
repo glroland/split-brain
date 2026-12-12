@@ -267,8 +267,56 @@ async fn a_text_document_is_read_edited_and_searched_as_text() {
         ("b.json", "json"),
         ("c.csv", "csv"),
         ("d.yml", "yaml"),
+        ("e.tsv", "tsv"),
+        ("f.jsonl", "jsonl"),
+        ("g.xml", "xml"),
+        ("h.html", "html"),
+        ("i.css", "css"),
+        ("j.toml", "toml"),
+        ("k.ini", "config"),
+        ("l.rst", "rst"),
+        ("m.adoc", "asciidoc"),
+        ("n.tex", "latex"),
+        ("o.ics", "calendar"),
+        ("p.vcf", "contact"),
+        ("q.patch", "diff"),
     ] {
         assert_eq!(s.create_text(path, "x\n").await["type"], kind);
+    }
+}
+
+#[tokio::test]
+async fn html_is_stored_and_sent_as_text_and_scripts_stay_opaque_files() {
+    let s = setup("file-html").await;
+    let page = "<html><script>alert(1)</script><p>hello widget</p></html>\n";
+    let doc = s.create_text("page.html", page).await;
+    assert_eq!(doc["type"], "html");
+    assert_eq!(doc["file"]["media_type"], "text/html");
+    let (status, headers, bytes) = s.content(&doc, &s.reader).await;
+    assert_eq!(status, OK);
+    assert_eq!(bytes, page.as_bytes());
+    assert_eq!(headers["content-type"], "text/plain; charset=utf-8");
+    assert_eq!(headers["x-content-type-options"], "nosniff");
+    assert!(
+        headers["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .starts_with("sandbox")
+    );
+
+    // Its words are searchable like any text.
+    let (_, found) = s
+        .api
+        .get(&format!("{}/search?q=widget", s.base()), &s.reader)
+        .await;
+    assert_eq!(found["items"][0]["id"], doc["id"], "{found}");
+
+    // Executable content is not a text type: it is an opaque file.
+    for path in ["run.js", "run.py", "run.sh", "q.sql", ".env"] {
+        let (status, doc) = s.upload(path, b"echo hi\n").await;
+        assert_eq!(status, CREATED, "{doc}");
+        assert_eq!(doc["type"], "file", "{path}");
+        assert!(doc["body"].as_str().is_none_or(str::is_empty), "{path}");
     }
 }
 

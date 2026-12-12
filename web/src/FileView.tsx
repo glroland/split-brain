@@ -3,15 +3,15 @@ import { type Api } from "./api";
 import { useSession } from "./context";
 import { parseCsv, prettyJson } from "./csv";
 import { Problem } from "./Link";
-import { maxFile } from "./names";
+import { isTableKind, maxFile } from "./names";
 import type { DocumentFull, Saved } from "./types";
 
 const rowLimit = 500;
 
 /** The text of a document that is not markdown, shown the way its type reads best. */
 export function TextBody({ doc }: { doc: DocumentFull }) {
-  const rows = useMemo(() => (doc.type === "csv" ? parseCsv(doc.body) : []), [doc.type, doc.body]);
-  if (doc.type === "csv" && rows.length > 0) {
+  const rows = useMemo(() => (isTableKind(doc.type) ? parseCsv(doc.body, doc.type === "tsv" ? "\t" : ",") : []), [doc.type, doc.body]);
+  if (isTableKind(doc.type) && rows.length > 0) {
     const [head, ...rest] = rows;
     return (
       <div className="csv" role="region" aria-label="Table" tabIndex={0}>

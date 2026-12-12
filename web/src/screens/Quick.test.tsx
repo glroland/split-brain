@@ -170,4 +170,42 @@ describe("the header", () => {
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${id}`));
     expect(calls.find((call) => call.method === "POST")!.body).toEqual({ path: "t.csv", title: "t", body: "title\n" });
   });
+
+  it("starts other types from the Type box, and their names pick the editor", async () => {
+    stubApi([work], emptyFolder);
+    render(<App auth={auth} />);
+    const name = (await screen.findByLabelText("Document name")) as HTMLInputElement;
+    const type = screen.getByLabelText("Type") as HTMLSelectElement;
+    fireEvent.change(type, { target: { value: "html" } });
+    expect(name.value).toMatch(/\.html$/);
+    expect(screen.getByLabelText("Document text").getAttribute("data-language")).toBe("html");
+    for (const [file, kind, language] of [
+      ["a.toml", "toml", "toml"], ["a.ini", "config", "config"], ["a.xml", "xml", "xml"], ["a.jsonl", "jsonl", "jsonl"],
+      ["a.tex", "latex", "latex"], ["a.rst", "rst", "plain"], ["a.ics", "calendar", "plain"], ["a.diff", "diff", "diff"],
+    ] as const) {
+      fireEvent.focus(name);
+      fireEvent.change(name, { target: { value: file } });
+      expect(type.value, file).toBe(kind);
+      expect(screen.getByLabelText("Document text").getAttribute("data-language"), file).toBe(language);
+    }
+    // Scripts are not offered: the name falls back to markdown.
+    fireEvent.change(name, { target: { value: "run.py" } });
+    expect(type.value).toBe("markdown");
+  });
+
+  it("starts a TSV as a table separated by tabs", async () => {
+    const calls = stubApi([work], emptyFolder, (call) =>
+      call.method === "POST" ? new Response(JSON.stringify(document(id, "t.tsv", "t", "")), { status: 201 }) : undefined,
+    );
+    render(<App auth={auth} />);
+    const name = (await screen.findByLabelText("Document name")) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "t.tsv" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add column" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add column" }));
+    fireEvent.change(screen.getByLabelText("Row 1, column 1"), { target: { value: "a" } });
+    fireEvent.change(screen.getByLabelText("Row 1, column 2"), { target: { value: "b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/edit/${id}`));
+    expect(calls.find((call) => call.method === "POST")!.body).toEqual({ path: "t.tsv", title: "t", body: "a\tb\n" });
+  });
 });

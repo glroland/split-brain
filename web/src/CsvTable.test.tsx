@@ -7,11 +7,11 @@ import { CsvTable } from "./CsvTable";
 afterEach(cleanup);
 
 /** Holds the text the way a screen does, and shows it for the test to read. */
-function Harness({ start }: { start: string }) {
+function Harness({ start, delimiter }: { start: string; delimiter?: string }) {
   const [text, setText] = useState(start);
   return (
     <>
-      <CsvTable value={text} onChange={setText} />
+      <CsvTable value={text} onChange={setText} delimiter={delimiter} />
       <output aria-label="text">{text}</output>
     </>
   );
@@ -67,5 +67,12 @@ describe("CsvTable", () => {
     expect(document.activeElement).toBe(cell(2, 2));
     fireEvent.keyDown(cell(2, 2), { key: "Enter", shiftKey: true });
     expect(document.activeElement).toBe(cell(1, 2));
+  });
+
+  it("edits tab separated text, leaving commas alone", () => {
+    render(<Harness start={"a\tb,c\n1\t2\n"} delimiter={"\t"} />);
+    expect(cell(1, 2).value).toBe("b,c");
+    fireEvent.change(cell(2, 2), { target: { value: "x\ty" } });
+    expect(text()).toBe('a\tb,c\n1\t"x\ty"\n');
   });
 });

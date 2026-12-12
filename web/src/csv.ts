@@ -1,5 +1,5 @@
-/** Rows of a CSV text, with quoted fields, doubled quotes and line breaks inside quotes. */
-export function parseCsv(text: string): string[][] {
+/** Rows of a CSV text (or TSV, with a tab for `delimiter`), with quoted fields, doubled quotes and line breaks inside quotes. */
+export function parseCsv(text: string, delimiter = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -13,7 +13,7 @@ export function parseCsv(text: string): string[][] {
       } else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"' && field === "") quoted = true;
-    else if (c === ",") {
+    else if (c === delimiter) {
       row.push(field);
       field = "";
     } else if (c === "\n" || c === "\r") {
@@ -41,8 +41,8 @@ export function prettyJson(text: string): string {
 }
 
 /** One field as CSV text: quoted, with quotes doubled, when it holds a comma, a quote or a line break. */
-function field(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+function field(value: string, delimiter: string): string {
+  return value.includes(delimiter) || /["\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
 /**
@@ -50,11 +50,11 @@ function field(value: string): string {
  * (CRLF or LF) and whether it ended with one are kept, so an edit to one cell
  * does not change the file in ways nobody asked for.
  */
-export function formatCsv(rows: string[][], like = ""): string {
+export function formatCsv(rows: string[][], like = "", delimiter = ","): string {
   if (rows.length === 0) return "";
   const eol = like.includes("\r\n") ? "\r\n" : "\n";
   const final = like === "" || /[\r\n]$/.test(like);
-  return rows.map((row) => row.map(field).join(",")).join(eol) + (final ? eol : "");
+  return rows.map((row) => row.map((value) => field(value, delimiter)).join(delimiter)).join(eol) + (final ? eol : "");
 }
 
 /** How many columns the table needs: the longest row, and at least one when there are rows. */

@@ -6,18 +6,32 @@ import { FolderPicker } from "../FolderPicker";
 import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
 import { CodeBar, FormatBar } from "../FormatBar";
 import { Problem } from "../Link";
-import { defaultTitle, isTextKind, join, kindOf, languageFor } from "../names";
+import { defaultTitle, isTableKind, isTextKind, join, kindOf, languageFor } from "../names";
 import { navigate, useLocation } from "../router";
 import { canWrite, type DocumentFull } from "../types";
 
 /** What can be started here, with the extension that makes each type. */
 const TYPES = [
-  { kind: "markdown", label: "Markdown", ext: "md" },
-  { kind: "text", label: "Text", ext: "txt" },
-  { kind: "yaml", label: "YAML", ext: "yaml" },
-  { kind: "json", label: "JSON", ext: "json" },
-  { kind: "csv", label: "CSV", ext: "csv" },
+  { group: "Writing", kind: "markdown", label: "Markdown", ext: "md" },
+  { group: "Writing", kind: "text", label: "Text", ext: "txt" },
+  { group: "Writing", kind: "rst", label: "reStructuredText", ext: "rst" },
+  { group: "Writing", kind: "asciidoc", label: "AsciiDoc", ext: "adoc" },
+  { group: "Writing", kind: "latex", label: "LaTeX", ext: "tex" },
+  { group: "Data", kind: "csv", label: "CSV", ext: "csv" },
+  { group: "Data", kind: "tsv", label: "TSV", ext: "tsv" },
+  { group: "Data", kind: "json", label: "JSON", ext: "json" },
+  { group: "Data", kind: "jsonl", label: "JSON Lines", ext: "jsonl" },
+  { group: "Data", kind: "yaml", label: "YAML", ext: "yaml" },
+  { group: "Data", kind: "xml", label: "XML", ext: "xml" },
+  { group: "Data", kind: "toml", label: "TOML", ext: "toml" },
+  { group: "Data", kind: "config", label: "Config (INI)", ext: "ini" },
+  { group: "Web", kind: "html", label: "HTML", ext: "html" },
+  { group: "Web", kind: "css", label: "CSS", ext: "css" },
+  { group: "Other", kind: "calendar", label: "Calendar", ext: "ics" },
+  { group: "Other", kind: "contact", label: "Contact", ext: "vcf" },
+  { group: "Other", kind: "diff", label: "Diff", ext: "diff" },
 ];
+const GROUPS = ["Writing", "Data", "Web", "Other"];
 
 /** The name as a file name. The extension chooses the type; a name without one of the types here is markdown, so `.md` is added. */
 export function quickFile(name: string): string {
@@ -92,7 +106,7 @@ export function Quick() {
   const kind = kindOf(quickFile(name));
   const isMarkdown = kind === "markdown";
   const [csvView, setCsvView] = useState<CsvView>("table");
-  const isTable = kind === "csv" && csvView === "table";
+  const isTable = isTableKind(kind) && csvView === "table";
   const problem = nameProblem(name);
   const ready = name.trim() !== "" && !problem;
 
@@ -161,10 +175,14 @@ export function Quick() {
             editor.current?.focus();
           }}
         >
-          {TYPES.map((type) => (
-            <option key={type.kind} value={type.kind}>
-              {type.label}
-            </option>
+          {GROUPS.map((group) => (
+            <optgroup key={group} label={group}>
+              {TYPES.filter((type) => type.group === group).map((type) => (
+                <option key={type.kind} value={type.kind}>
+                  {type.label}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <button
@@ -199,9 +217,9 @@ export function Quick() {
       {error && <Problem error={error} />}
       {isMarkdown && <FormatBar onFormat={(command) => editor.current?.format(command)} />}
       <CodeBar kind={kind} editor={editor} />
-      {kind === "csv" && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
+      {isTableKind(kind) && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
       {isTable ? (
-        <CsvTable value={body} onChange={setBody} />
+        <CsvTable value={body} onChange={setBody} delimiter={kind === "tsv" ? "\t" : ","} />
       ) : (
         <div className="panes" data-mode={isMarkdown ? "visual" : "raw"}>
           <Editor

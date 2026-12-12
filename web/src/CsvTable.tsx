@@ -22,11 +22,11 @@ export function CsvViewSwitch({ view, onChange }: { view: CsvView; onChange: (vi
  * change makes new text, so the same document can be shown as raw text too.
  * The first row is shown as the header.
  */
-export function CsvTable({ value, onChange }: { value: string; onChange: (text: string) => void }) {
-  const rows = useMemo(() => parseCsv(value), [value]);
+export function CsvTable({ value, onChange, delimiter = "," }: { value: string; onChange: (text: string) => void; delimiter?: string }) {
+  const rows = useMemo(() => parseCsv(value, delimiter), [value, delimiter]);
   const width = widthOf(rows);
   const grid = useRef<HTMLTableElement>(null);
-  const change = (next: string[][]) => onChange(formatCsv(next, value));
+  const change = (next: string[][]) => onChange(formatCsv(next, value, delimiter));
 
   /** Enter goes down a row (up with Shift), in the same column. */
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>, r: number, c: number) {

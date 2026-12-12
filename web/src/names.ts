@@ -21,23 +21,46 @@ export function defaultTitle(path: string): string {
   return isMarkdownName(path.split("/").pop() ?? "") ? (path.split("/").pop() ?? "") : stem(path);
 }
 
+/** Extensions of the types whose content is text, and their type. The API has the same table. */
+const TEXT_EXTENSIONS: Record<string, string> = {
+  md: "markdown",
+  txt: "text",
+  log: "text",
+  yaml: "yaml",
+  yml: "yaml",
+  json: "json",
+  csv: "csv",
+  tsv: "tsv",
+  jsonl: "jsonl",
+  ndjson: "jsonl",
+  xml: "xml",
+  xsd: "xml",
+  rss: "xml",
+  html: "html",
+  htm: "html",
+  css: "css",
+  toml: "toml",
+  ini: "config",
+  cfg: "config",
+  conf: "config",
+  properties: "config",
+  rst: "rst",
+  adoc: "asciidoc",
+  asciidoc: "asciidoc",
+  tex: "latex",
+  bib: "latex",
+  ics: "calendar",
+  vcf: "contact",
+  diff: "diff",
+  patch: "diff",
+};
+
 /** A document's type, from its file name. The API decides it the same way. */
 export function kindOf(path: string): string {
   const file = (path.split("/").pop() ?? "").toLowerCase();
   const ext = file.includes(".") ? file.slice(file.lastIndexOf(".") + 1) : "";
+  if (Object.hasOwn(TEXT_EXTENSIONS, ext)) return TEXT_EXTENSIONS[ext]!;
   switch (ext) {
-    case "md":
-      return "markdown";
-    case "txt":
-    case "log":
-      return "text";
-    case "yaml":
-    case "yml":
-      return "yaml";
-    case "json":
-      return "json";
-    case "csv":
-      return "csv";
     case "png":
     case "jpg":
     case "jpeg":
@@ -56,12 +79,22 @@ export function kindOf(path: string): string {
 
 /** Types whose content is text, so they have an editor. */
 export function isTextKind(kind: string): boolean {
-  return ["markdown", "text", "yaml", "json", "csv"].includes(kind);
+  return Object.values(TEXT_EXTENSIONS).includes(kind);
 }
 
-/** What the editor treats a document type as: markdown, YAML and JSON have their own, the rest are plain text. */
-export function languageFor(kind: string): "markdown" | "yaml" | "json" | "plain" {
-  return kind === "markdown" || kind === "yaml" || kind === "json" ? kind : "plain";
+/** Types shown and edited as a table: the text has one row per line and a separator between cells. */
+export function isTableKind(kind: string): boolean {
+  return kind === "csv" || kind === "tsv";
+}
+
+/** What the editor treats a document type as. Types it has no syntax for are plain text. */
+export type EditorLanguage =
+  | "markdown" | "yaml" | "json" | "jsonl" | "xml" | "html" | "css" | "toml" | "config" | "latex" | "diff" | "plain";
+
+const LANGUAGES: readonly string[] = ["markdown", "yaml", "json", "jsonl", "xml", "html", "css", "toml", "config", "latex", "diff"];
+
+export function languageFor(kind: string): EditorLanguage {
+  return LANGUAGES.includes(kind) ? (kind as EditorLanguage) : "plain";
 }
 
 /** The largest file the API accepts. */

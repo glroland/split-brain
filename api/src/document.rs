@@ -271,19 +271,56 @@ pub const COMPANION: &str = ".meta.yaml";
 /// The largest file the API accepts, in bytes.
 pub const MAX_FILE: usize = 25 * 1024 * 1024;
 
+/// The types whose content is UTF-8 text: extension, type and media type.
+/// None of them is ever run or rendered by Split Brain; HTML and the rest are
+/// stored and shown as text.
+const TEXT_TYPES: &[(&str, &str, &str)] = &[
+    ("md", "markdown", "text/markdown"),
+    ("txt", "text", "text/plain"),
+    ("log", "text", "text/plain"),
+    ("yaml", "yaml", "application/yaml"),
+    ("yml", "yaml", "application/yaml"),
+    ("json", "json", "application/json"),
+    ("csv", "csv", "text/csv"),
+    ("tsv", "tsv", "text/tab-separated-values"),
+    ("jsonl", "jsonl", "application/x-ndjson"),
+    ("ndjson", "jsonl", "application/x-ndjson"),
+    ("xml", "xml", "application/xml"),
+    ("xsd", "xml", "application/xml"),
+    ("rss", "xml", "application/xml"),
+    ("html", "html", "text/html"),
+    ("htm", "html", "text/html"),
+    ("css", "css", "text/css"),
+    ("toml", "toml", "application/toml"),
+    ("ini", "config", "text/plain"),
+    ("cfg", "config", "text/plain"),
+    ("conf", "config", "text/plain"),
+    ("properties", "config", "text/plain"),
+    ("rst", "rst", "text/x-rst"),
+    ("adoc", "asciidoc", "text/asciidoc"),
+    ("asciidoc", "asciidoc", "text/asciidoc"),
+    ("tex", "latex", "application/x-tex"),
+    ("bib", "latex", "text/x-bibtex"),
+    ("ics", "calendar", "text/calendar"),
+    ("vcf", "contact", "text/vcard"),
+    ("diff", "diff", "text/x-diff"),
+    ("patch", "diff", "text/x-diff"),
+];
+
+fn extension(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
+    name.rsplit_once('.')
+        .map(|(_, ext)| ext.to_string())
+        .unwrap_or_default()
+}
+
 /// A document's type, from its file name.
 pub fn kind_of(path: &str) -> &'static str {
-    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
-    match name
-        .rsplit_once('.')
-        .map(|(_, ext)| ext)
-        .unwrap_or_default()
-    {
-        "md" => "markdown",
-        "txt" | "log" => "text",
-        "yaml" | "yml" => "yaml",
-        "json" => "json",
-        "csv" => "csv",
+    let ext = extension(path);
+    if let Some((_, kind, _)) = TEXT_TYPES.iter().find(|(e, _, _)| *e == ext) {
+        return kind;
+    }
+    match ext.as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "svg" => "image",
         "pdf" => "pdf",
         _ => "file",
@@ -292,21 +329,20 @@ pub fn kind_of(path: &str) -> &'static str {
 
 /// Types whose content is UTF-8 text, edited and searched as the body.
 pub fn is_text(kind: &str) -> bool {
-    matches!(kind, "markdown" | "text" | "yaml" | "json" | "csv")
+    TEXT_TYPES.iter().any(|(_, k, _)| *k == kind)
+}
+
+/// Whether a media type is one of the text types', so it is sent with a charset.
+pub fn is_text_media(media_type: &str) -> bool {
+    TEXT_TYPES.iter().any(|(_, _, m)| *m == media_type)
 }
 
 pub fn media_type(kind: &str, path: &str) -> &'static str {
-    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
-    let ext = name
-        .rsplit_once('.')
-        .map(|(_, ext)| ext)
-        .unwrap_or_default();
-    match (kind, ext) {
-        ("markdown", _) => "text/markdown",
-        ("text", _) => "text/plain",
-        ("yaml", _) => "application/yaml",
-        ("json", _) => "application/json",
-        ("csv", _) => "text/csv",
+    let ext = extension(path);
+    if let Some((_, _, media)) = TEXT_TYPES.iter().find(|(e, k, _)| *k == kind && *e == ext) {
+        return media;
+    }
+    match (kind, ext.as_str()) {
         ("pdf", _) => "application/pdf",
         ("image", "png") => "image/png",
         ("image", "jpg" | "jpeg") => "image/jpeg",
@@ -497,6 +533,24 @@ mod tests {
             ("a.yml", "yaml"),
             ("a.json", "json"),
             ("a.csv", "csv"),
+            ("a.TSV", "tsv"),
+            ("a.ndjson", "jsonl"),
+            ("a.xml", "xml"),
+            ("a.htm", "html"),
+            ("a.css", "css"),
+            ("a.toml", "toml"),
+            ("a.conf", "config"),
+            ("a.rst", "rst"),
+            ("a.adoc", "asciidoc"),
+            ("a.bib", "latex"),
+            ("a.ics", "calendar"),
+            ("a.vcf", "contact"),
+            ("a.patch", "diff"),
+            ("a.js", "file"),
+            ("a.py", "file"),
+            ("a.sh", "file"),
+            ("a.sql", "file"),
+            (".env", "file"),
             ("a.PNG", "image"),
             ("a.svg", "image"),
             ("a.pdf", "pdf"),
@@ -511,6 +565,18 @@ mod tests {
         assert_eq!(document_path("a.png.meta.yaml").as_deref(), Some("a.png"));
         assert_eq!(document_path("a.md").as_deref(), Some("a.md"));
         assert_eq!(document_path("a.png"), None);
+    }
+
+    #[test]
+    fn every_text_type_has_its_own_media_type_and_nothing_else_is_text() {
+        assert_eq!(media_type("html", "a.htm"), "text/html");
+        assert_eq!(media_type("latex", "a.bib"), "text/x-bibtex");
+        assert_eq!(media_type("latex", "a.tex"), "application/x-tex");
+        assert_eq!(media_type("image", "a.svg"), "image/svg+xml");
+        assert_eq!(media_type("file", "a.zip"), "application/octet-stream");
+        assert!(is_text("toml") && is_text("html") && is_text("markdown"));
+        assert!(!is_text("image") && !is_text("pdf") && !is_text("file"));
+        assert!(is_text_media("application/xml") && !is_text_media("image/svg+xml"));
     }
 
     #[test]

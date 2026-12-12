@@ -66,3 +66,11 @@ describe("editing rows", () => {
     expect(withoutColumn([["a"], ["b"]], 0)).toEqual([]);
   });
 });
+
+describe("tab separated", () => {
+  it("reads and writes with a tab, quoting a cell that holds one", () => {
+    expect(parseCsv("a\tb,c\n1\t2\n", "\t")).toEqual([["a", "b,c"], ["1", "2"]]);
+    expect(formatCsv([["a", "b,c"], ["x\ty", "2"]], "", "\t")).toBe('a\tb,c\n"x\ty"\t2\n');
+    expect(parseCsv(formatCsv([["x\ty", "z"]], "", "\t"), "\t")).toEqual([["x\ty", "z"]]);
+  });
+});
