@@ -17,6 +17,7 @@ use serde_yaml_ng::Mapping;
 
 mod history;
 
+pub(crate) use history::scrub_file;
 pub use history::{ChangeEntry, ChangeFilter, Group, Revision, RevisionPage, TrashEntry};
 
 use crate::{
@@ -465,6 +466,26 @@ impl Docs {
             .await
     }
 
+    /// Copies the repository, large files and `state.db` into `dest` for a
+    /// backup. Writes to this domain wait only while the copy is made; the
+    /// caller zips and ships it afterwards. `index.db` is left out, since
+    /// opening the domain rebuilds it.
+    pub async fn snapshot(&self, dest: PathBuf) -> Result<(), ApiError> {
+        self.run(move |docs| docs.snapshot_now(&dest)).await
+    }
+
+    fn snapshot_now(&self, dest: &Path) -> Result<(), ApiError> {
+        let _guard = lock(&self.write);
+        std::fs::create_dir_all(dest)?;
+        copy_tree(&self.dir.join("repo"), &dest.join("repo"))?;
+        copy_tree(&self.dir.join("blobs"), &dest.join("blobs"))?;
+        // Roles and audit are written outside the domain lock, so the
+        // connection's own lock keeps them still during the copy.
+        let conn = self.state.lock_blocking();
+        crate::db::copy_database(&conn, &dest.join("state.db"))?;
+        Ok(())
+    }
+
     async fn run<T, F>(&self, work: F) -> Result<T, ApiError>
     where
         T: Send + 'static,
@@ -903,6 +924,28 @@ impl Docs {
         let commit = repo::commit(&repo, &[repo::Edit::Remove { path: &path }], &change)?;
         self.record(&repo, commit, &change, |conn| index::remove(conn, id))
     }
+}
+
+/// Copies a folder and what is in it. Symbolic links are never followed, and
+/// a folder that does not exist is nothing to copy.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(from) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    std::fs::create_dir_all(to)?;
+    for entry in entries {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 fn parse(content: &[u8]) -> Result<Document, ApiError> {

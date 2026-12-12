@@ -1,6 +1,7 @@
 //! The Split Brain REST API.
 
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod db;
 pub mod docs;
@@ -13,6 +14,7 @@ pub mod markdown;
 pub mod policy;
 pub mod removal;
 pub mod repo;
+pub mod restore;
 pub mod revisions;
 pub mod routes;
 pub mod state;

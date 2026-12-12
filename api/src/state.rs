@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::Verifier,
+    backup::Backups,
     config::Config,
     db::Db,
     docs::Docs,
@@ -21,6 +22,7 @@ use crate::{
 pub struct AppState {
     pub verifier: Verifier,
     pub system: Db,
+    pub backups: Backups,
     root: PathBuf,
     states: Mutex<HashMap<String, (Db, Docs)>>,
 }
@@ -37,6 +39,7 @@ impl AppState {
         let state = Arc::new(Self {
             verifier: Verifier::new(config.auth.clone())?,
             system,
+            backups: Backups::new(config.backup.clone(), &root),
             root,
             states: Mutex::default(),
         });
@@ -51,6 +54,10 @@ impl AppState {
             state.open_domain_db(&id)?;
         }
         Ok(state)
+    }
+
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
     }
 
     fn domain_dir(&self, id: &Uuid) -> PathBuf {

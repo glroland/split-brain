@@ -117,8 +117,14 @@ async fn remove_permanently(
     Path((domain, id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let (_, docs) = open(&state, &caller, &domain, Action::PermanentRemove).await?;
-    docs.remove_permanently(&state.system, caller.actor.clone(), document_id(&id)?)
-        .await?;
+    let removed = docs
+        .remove_permanently(&state.system, caller.actor.clone(), document_id(&id)?)
+        .await;
+    // The ID is on the list in system.db even if the removal stopped part way,
+    // so the copy on the backup share is brought up to date either way. A
+    // failure there is shown in the backup status; it is not the caller's.
+    let _ = crate::backup::refresh_removal_list(&state).await;
+    removed?;
     Ok(StatusCode::NO_CONTENT)
 }
 

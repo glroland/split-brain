@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::{Caller, Registration},
+    backup,
     error::{ApiError, problem},
     policy::{Action, Grant, Role, allowed},
     state::AppState,
@@ -25,6 +26,7 @@ pub(crate) type Shared = Arc<AppState>;
 pub fn router(state: Shared) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
+        .route("/api/v1/backups", get(backup_status))
         .route("/api/v1/me", get(me))
         .route("/api/v1/domains", get(list_domains).post(create_domain))
         .route("/api/v1/domains/{d}", patch(update_domain))
@@ -137,12 +139,32 @@ fn require_system_admin(caller: &Caller) -> Result<(), ApiError> {
 #[derive(Serialize)]
 struct Health {
     status: &'static str,
+    /// Only for a signed-in system admin.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backups: Option<backup::View>,
 }
 
-/// Needs no sign-in, because OpenShift probes cannot sign in. It must never
-/// return anything beyond a status.
-async fn health() -> Json<Health> {
-    Json(Health { status: "ok" })
+/// Needs no sign-in, because OpenShift probes cannot sign in. Without one it
+/// returns only a status. A signed-in system admin also gets the backup
+/// status; a token that is missing or not valid is not an error here, and a
+/// failed backup never changes the status.
+async fn health(State(state): State<Shared>, caller: Result<Caller, ApiError>) -> Json<Health> {
+    let backups = match caller {
+        Ok(caller) if caller.system_admin => Some(backup::view(&state).await),
+        _ => None,
+    };
+    Json(Health {
+        status: "ok",
+        backups,
+    })
+}
+
+async fn backup_status(
+    State(state): State<Shared>,
+    caller: Caller,
+) -> Result<Json<backup::View>, ApiError> {
+    require_system_admin(&caller)?;
+    Ok(Json(backup::view(&state).await))
 }
 
 #[derive(Serialize)]

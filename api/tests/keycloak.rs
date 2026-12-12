@@ -140,6 +140,7 @@ impl Api {
                 ca_file: Some(setting("SPLIT_BRAIN_TEST_KEYCLOAK_CA_FILE").into()),
                 max_token_lifetime: 300,
             },
+            backup: None,
         };
         let state = AppState::open(&config).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -263,6 +264,7 @@ async fn tokens_for_another_audience_or_realm_are_refused() {
             ca_file: Some(setting("SPLIT_BRAIN_TEST_KEYCLOAK_CA_FILE").into()),
             max_token_lifetime: 300,
         },
+        backup: None,
     };
     let other = AppState::open(&config).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -160,6 +160,7 @@ pub struct Api {
     pub base: String,
     pub realm: Realm,
     pub dir: PathBuf,
+    pub state: Arc<AppState>,
     client: reqwest::Client,
     handle: Handle<SocketAddr>,
 }
@@ -177,6 +178,7 @@ pub fn config(realm: &Realm, dir: &std::path::Path) -> Config {
         transport: Transport::InsecureHttp,
         data_dir: dir.to_path_buf(),
         auth: realm.auth_config(),
+        backup: None,
     }
 }
 
@@ -197,15 +199,27 @@ impl Api {
     }
 
     pub async fn start_in(realm: Realm, dir: PathBuf) -> Self {
-        let state = AppState::open(&config(&realm, &dir)).unwrap();
+        Self::start_with(realm, dir, None).await
+    }
+
+    /// Starts with backups configured, or without them.
+    pub async fn start_with(
+        realm: Realm,
+        dir: PathBuf,
+        backup: Option<split_brain_api::config::BackupConfig>,
+    ) -> Self {
+        let mut settings = config(&realm, &dir);
+        settings.backup = backup;
+        let state = AppState::open(&settings).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let handle = Handle::new();
-        tokio::spawn(serve_insecure(state, listener, handle.clone()));
+        tokio::spawn(serve_insecure(state.clone(), listener, handle.clone()));
         Self {
             base: format!("http://127.0.0.1:{port}/api/v1"),
             realm,
             dir,
+            state,
             client: reqwest::Client::new(),
             handle,
         }
@@ -216,7 +230,10 @@ impl Api {
         self.handle.shutdown();
         let this = std::mem::ManuallyDrop::new(self);
         // SAFETY: `this` is never dropped, so each field is read once.
-        unsafe { (std::ptr::read(&this.realm), std::ptr::read(&this.dir)) }
+        unsafe {
+            drop(std::ptr::read(&this.state));
+            (std::ptr::read(&this.realm), std::ptr::read(&this.dir))
+        }
     }
 
     pub async fn send(

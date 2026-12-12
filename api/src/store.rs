@@ -151,6 +151,13 @@ pub fn audit_page(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// The IDs of documents that were permanently removed.
+pub fn removed_ids(conn: &Connection) -> Result<Vec<String>, ApiError> {
+    let mut statement = conn.prepare("SELECT id FROM removed_documents ORDER BY id")?;
+    let rows = statement.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 // ----- domains -----
 
 pub const PALETTE: [&str; 8] = [

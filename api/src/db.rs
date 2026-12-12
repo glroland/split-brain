@@ -59,6 +59,18 @@ impl Db {
     }
 }
 
+/// Writes a consistent copy of a database to `dest` with SQLite's backup API.
+/// The copy is a single file: it does not need a write-ahead log beside it.
+pub fn copy_database(source: &Connection, dest: &Path) -> Result<(), rusqlite::Error> {
+    let mut target = Connection::open(dest)?;
+    {
+        let backup = rusqlite::backup::Backup::new(source, &mut target)?;
+        backup.run_to_completion(1000, std::time::Duration::ZERO, None)?;
+    }
+    target.pragma_update(None, "journal_mode", "DELETE")?;
+    Ok(())
+}
+
 pub fn migrate(conn: &mut Connection, migrations: &[&str]) -> Result<(), String> {
     let current: i64 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -96,6 +108,25 @@ mod tests {
         assert_eq!(version, 2);
         let error = migrate(&mut conn, &["CREATE TABLE a(x)"]).unwrap_err();
         assert!(error.contains("newer"), "{error}");
+    }
+
+    #[test]
+    fn a_copy_is_a_single_complete_file() {
+        let dir = std::env::temp_dir().join(format!("split-brain-copy-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir.join("a.db"), &["CREATE TABLE a(x)"]).unwrap();
+        let conn = db.lock_blocking();
+        conn.execute("INSERT INTO a VALUES (7)", []).unwrap();
+        copy_database(&conn, &dir.join("b.db")).unwrap();
+        // Written after the copy, so not in it.
+        conn.execute("INSERT INTO a VALUES (8)", []).unwrap();
+        let copy = Connection::open(dir.join("b.db")).unwrap();
+        let rows: i64 = copy
+            .query_row("SELECT COUNT(*) FROM a", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
+        assert!(!dir.join("b.db-wal").exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -392,7 +392,7 @@ impl Docs {
 
 /// Rewrites the database file without its free pages and empties the
 /// write-ahead log, so text deleted earlier does not linger in either.
-fn scrub_file(conn: &Connection) -> Result<(), ApiError> {
+pub(crate) fn scrub_file(conn: &Connection) -> Result<(), ApiError> {
     conn.execute_batch("VACUUM")?;
     conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
     Ok(())

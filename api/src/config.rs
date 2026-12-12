@@ -1,6 +1,6 @@
 //! Settings, read from environment variables.
 
-use std::{net::SocketAddr, path::PathBuf};
+use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
 pub struct Config {
     pub listen: SocketAddr,
@@ -8,7 +8,91 @@ pub struct Config {
     /// The root directory: `system.db` and `domains/`.
     pub data_dir: PathBuf,
     pub auth: AuthConfig,
+    /// Absent when no backup share is configured.
+    pub backup: Option<BackupConfig>,
 }
+
+#[derive(Clone, Debug)]
+pub struct BackupConfig {
+    /// The mounted file share that backups are written to.
+    pub dir: PathBuf,
+    pub schedule: Schedule,
+    /// An age public key. Backups are encrypted when it is set.
+    pub age_public_key: Option<String>,
+    /// Backups older than this many days are deleted.
+    pub retention_days: u32,
+}
+
+/// When backups run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Schedule {
+    /// Every day at this UTC time.
+    Daily {
+        hour: u8,
+        minute: u8,
+    },
+    Every(Duration),
+}
+
+impl Schedule {
+    /// `HH:MM` (UTC, every day) or `every <number><s|m|h>`.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let text = text.trim();
+        if let Some(rest) = text.strip_prefix("every ") {
+            let rest = rest.trim();
+            let (number, unit) = rest.split_at(rest.len().saturating_sub(1));
+            let seconds = match unit {
+                "s" => 1,
+                "m" => 60,
+                "h" => 3600,
+                _ => return Err(format!("{text:?}: use s, m or h after the number")),
+            };
+            let number: u64 = number
+                .trim()
+                .parse()
+                .ok()
+                .filter(|number| *number > 0)
+                .ok_or_else(|| format!("{text:?}: not a number"))?;
+            return Ok(Self::Every(Duration::from_secs(number * seconds)));
+        }
+        let (hour, minute) = text
+            .split_once(':')
+            .ok_or_else(|| format!("{text:?}: use HH:MM or every <number><s|m|h>"))?;
+        match (hour.parse::<u8>(), minute.parse::<u8>()) {
+            (Ok(hour), Ok(minute)) if hour < 24 && minute < 60 => Ok(Self::Daily { hour, minute }),
+            _ => Err(format!("{text:?}: not a time of day")),
+        }
+    }
+
+    /// How long to wait from `now` until the next run.
+    pub fn until_next(&self, now: time::OffsetDateTime) -> Duration {
+        match *self {
+            Self::Every(every) => every,
+            Self::Daily { hour, minute } => {
+                let Ok(at) = time::Time::from_hms(hour, minute, 0) else {
+                    return Duration::from_secs(3600);
+                };
+                let mut next = now.replace_time(at);
+                if next <= now {
+                    next += time::Duration::days(1);
+                }
+                Duration::try_from(next - now).unwrap_or(Duration::from_secs(3600))
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for Schedule {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Daily { hour, minute } => write!(f, "{hour:02}:{minute:02} UTC daily"),
+            Self::Every(every) => write!(f, "every {}s", every.as_secs()),
+        }
+    }
+}
+
+const DEFAULT_BACKUP_SCHEDULE: &str = "02:00";
+const DEFAULT_RETENTION_DAYS: u32 = 30;
 
 #[derive(Clone, Debug)]
 pub struct AuthConfig {
@@ -94,13 +178,54 @@ impl Config {
             ca_file: path("SPLIT_BRAIN_KEYCLOAK_CA_FILE"),
             max_token_lifetime,
         };
+        let backup = backup_from(&path, &text)?;
         Ok(Self {
             listen,
             transport,
             data_dir: required("SPLIT_BRAIN_DATA_DIR")?,
             auth,
+            backup,
         })
     }
+}
+
+fn backup_from(
+    path: &impl Fn(&str) -> Option<PathBuf>,
+    text: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<BackupConfig>, String> {
+    const OTHERS: [&str; 3] = [
+        "SPLIT_BRAIN_BACKUP_SCHEDULE",
+        "SPLIT_BRAIN_BACKUP_AGE_PUBLIC_KEY",
+        "SPLIT_BRAIN_BACKUP_RETENTION_DAYS",
+    ];
+    let Some(dir) = path("SPLIT_BRAIN_BACKUP_DIR") else {
+        // Backup settings without a share would silently back up nothing.
+        return match OTHERS.iter().find(|name| text(name).is_some()) {
+            Some(name) => Err(format!("{name} is set but SPLIT_BRAIN_BACKUP_DIR is not")),
+            None => Ok(None),
+        };
+    };
+    let schedule =
+        text("SPLIT_BRAIN_BACKUP_SCHEDULE").unwrap_or_else(|| DEFAULT_BACKUP_SCHEDULE.into());
+    let schedule =
+        Schedule::parse(&schedule).map_err(|err| format!("SPLIT_BRAIN_BACKUP_SCHEDULE {err}"))?;
+    let age_public_key = text("SPLIT_BRAIN_BACKUP_AGE_PUBLIC_KEY");
+    if let Some(key) = &age_public_key {
+        crate::backup::recipient(key)
+            .map_err(|err| format!("SPLIT_BRAIN_BACKUP_AGE_PUBLIC_KEY: {err}"))?;
+    }
+    let retention_days = match text("SPLIT_BRAIN_BACKUP_RETENTION_DAYS") {
+        None => DEFAULT_RETENTION_DAYS,
+        Some(value) => value.parse().ok().filter(|days| *days > 0).ok_or_else(|| {
+            format!("SPLIT_BRAIN_BACKUP_RETENTION_DAYS {value:?} is not a number of days")
+        })?,
+    };
+    Ok(Some(BackupConfig {
+        dir,
+        schedule,
+        age_public_key,
+        retention_days,
+    }))
 }
 
 fn required_text(text: &impl Fn(&str) -> Option<String>, name: &str) -> Result<String, String> {
@@ -217,6 +342,64 @@ mod tests {
     fn refuses_to_start_without_a_certificate() {
         let error = load(&[]).err().unwrap();
         assert!(error.contains("SPLIT_BRAIN_TLS_CERT"), "{error}");
+    }
+
+    #[test]
+    fn backups_are_off_without_a_share_and_refuse_half_a_setup() {
+        let config = load(&[("SPLIT_BRAIN_INSECURE_HTTP", "true")]).unwrap();
+        assert!(config.backup.is_none());
+        let error = load(&[
+            ("SPLIT_BRAIN_INSECURE_HTTP", "true"),
+            ("SPLIT_BRAIN_BACKUP_AGE_PUBLIC_KEY", "age1x"),
+        ])
+        .err()
+        .unwrap();
+        assert!(error.contains("SPLIT_BRAIN_BACKUP_DIR"), "{error}");
+    }
+
+    #[test]
+    fn backup_defaults_and_bad_values() {
+        let on = [
+            ("SPLIT_BRAIN_INSECURE_HTTP", "true"),
+            ("SPLIT_BRAIN_BACKUP_DIR", "/backups"),
+        ];
+        let backup = load(&on).unwrap().backup.unwrap();
+        assert_eq!(backup.schedule, Schedule::Daily { hour: 2, minute: 0 });
+        assert_eq!(backup.retention_days, 30);
+        assert!(backup.age_public_key.is_none());
+        for (name, value) in [
+            ("SPLIT_BRAIN_BACKUP_SCHEDULE", "tomorrow"),
+            ("SPLIT_BRAIN_BACKUP_RETENTION_DAYS", "0"),
+            ("SPLIT_BRAIN_BACKUP_AGE_PUBLIC_KEY", "not a key"),
+        ] {
+            let mut vars = on.to_vec();
+            vars.push((name, value));
+            let error = load(&vars).err().unwrap();
+            assert!(error.contains(name), "{error}");
+        }
+    }
+
+    #[test]
+    fn schedules() {
+        assert_eq!(
+            Schedule::parse("23:30").unwrap(),
+            Schedule::Daily {
+                hour: 23,
+                minute: 30
+            }
+        );
+        assert_eq!(
+            Schedule::parse("every 6h").unwrap(),
+            Schedule::Every(Duration::from_secs(21600))
+        );
+        for bad in ["24:00", "12:60", "every 0h", "every 5d", "every h", "noon"] {
+            assert!(Schedule::parse(bad).is_err(), "{bad}");
+        }
+        let now = time::macros::datetime!(2026-12-10 01:00 UTC);
+        let daily = Schedule::Daily { hour: 2, minute: 0 };
+        assert_eq!(daily.until_next(now), Duration::from_secs(3600));
+        let after = time::macros::datetime!(2026-12-10 02:00 UTC);
+        assert_eq!(daily.until_next(after), Duration::from_secs(86400));
     }
 
     #[test]

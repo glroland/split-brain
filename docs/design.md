@@ -165,7 +165,7 @@ The commit names the actor as author, with trailers for document ID, change type
   6. The `pending_head` note is cleared.
 
   A crash after step 3 is finished at the next start (the branch moves, the repository is pruned, and the index is refilled because its head is behind). A crash before step 3 changes nothing except the removal list, which does no harm.
-- **Limits of removal:** the repository must have one branch and no pack files, which is how the API makes it. A repository that has others (for instance after someone ran `git gc` by hand) is refused with 409 rather than left half cleaned. The removal does not touch other documents, so a link in another document that points at the removed one stays as written. Companion files (phase 1b) will need to be removed along with their document.
+- **Limits of removal:** backups taken before a removal still hold the document, and stay on the share until they age out (see Backups); a restore removes it again. The repository must have one branch and no pack files, which is how the API makes it. A repository that has others (for instance after someone ran `git gc` by hand) is refused with 409 rather than left half cleaned. The removal does not touch other documents, so a link in another document that points at the removed one stays as written. Companion files (phase 1b) will need to be removed along with their document.
 
 ## Sign-in and permissions
 
@@ -202,7 +202,7 @@ The API records the **user or agent** and the **calling client** separately from
 
 Each log is append-only and holds a sequence number, time, actor, event, target and detail, never document content.
 
-- **`state.db` (per domain):** role granted, changed and removed, with the email or agent name as target; and `document.removed`, with the document ID as target and only the number of commits rewritten and dropped as detail.
+- **`state.db` (per domain):** role granted, changed and removed, with the email or agent name as target; and `document.removed`, with the document ID as target and only the number of commits rewritten and dropped as detail. A restore that applies the removal list adds the same event, with `system:restore` as actor.
 - **`system.db`:** domain created, renamed, recoloured, archived and restored; agent registered, disabled, enabled and removed; and role changes made by system admins, naming the domain and role but not the person.
 
 ## REST API
@@ -211,7 +211,8 @@ Content routes always name the domain, so the permission check cannot be skipped
 
 | Method and path | Purpose | Needs |
 | --- | --- | --- |
-| `GET /health` | Whether the API is running | None |
+| `GET /health` | Whether the API is running; with a system admin's token, also the backup status | None |
+| `GET /backups` | Backup status: last success for each domain and for `system.db`, and any failure since | System admin |
 | `GET /me` | Who you are and your domains | Sign-in |
 | `GET, POST /domains`, `PATCH /domains/{d}` | List, create, rename, set colour, archive | System admin (list: own domains, or all with `scope=all`) |
 | `GET, PUT, DELETE /domains/{d}/members` | List, set and remove roles. `PUT` takes `{email or agent, role}`; `DELETE` takes `?email=` or `?agent=` | Domain or system admin |
@@ -236,7 +237,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 - Updates must send the version tag they read (`If-Match`). A stale markdown save is merged when possible; overlapping changes return status 409 with the starting, current and submitted versions. Other types refuse a stale tag with status 412.
 - `PUT` changes only the fields it sends, applied to the version named in `If-Match`; fields left out stay as that version had them, and `null` clears `status` or `source`. Sending `fields` replaces the user's own fields. A save that changes nothing makes no commit. `DELETE` and `POST …/move` also need the tag, and refuse a stale one with status 412, since there is nothing to merge. A missing tag is status 428, and a tag that names no version of the document is status 412. `DELETE` takes an optional `?reason=`.
 - A section is addressed by its heading path, with a number added when headings repeat.
-- `/health` needs no sign-in, because OpenShift probes cannot sign in. Without sign-in it returns only a status, so it never reveals anything about domains.
+- `/health` needs no sign-in, because OpenShift probes cannot sign in. Without sign-in it returns only `{"status":"ok"}`, so it never reveals anything about domains. A token that is missing, not valid or not a system admin's gets the same answer, not an error.
 - Errors use one standard JSON shape (problem details), and long lists are paged by cursor.
 - The OpenAPI description is generated from the code.
 
@@ -333,17 +334,31 @@ The chart deploys:
 
 **Backups** run on a schedule inside the API and are the only data sent off the system.
 
-- One zip per domain, plus one for `system.db`, so domains stay separate. A domain's zip holds its repository, databases and large files.
-- Each name carries a UTC timestamp, such as `split-brain-<domain-id>-20261210T020000Z.zip`.
-- Writes to a domain pause only while a consistent copy is taken. Zipping and copying happen afterwards.
-- If an encryption key is configured, the zip is encrypted with [age](https://github.com/FiloSottile/age) and ends in `.zip.age`. Otherwise it is a plain zip.
+- One zip per domain, plus one for `system.db`, so domains stay separate. A domain's zip holds its repository (with its working folder), `state.db` and large files. It leaves out `index.db`, which opening the domain rebuilds, so removed text cannot linger in a backed-up index.
+- Each name carries a UTC timestamp: `split-brain-<domain-id>-20261210T020000Z.zip`, and `split-brain-system-20261210T020000Z.zip` for `system.db`. Archived domains are included.
+- Writes to a domain pause only while a consistent copy is taken, under the same write lock as every save: the repository folders are copied, and the SQLite backup API copies `state.db`, into a staging folder on the local volume (`.backup-staging` in the data folder). Zipping and copying to the share happen afterwards. `system.db` is copied with the same API.
+- If an age public key is configured, the zip is encrypted with [age](https://github.com/FiloSottile/age) and ends in `.zip.age`. Otherwise it is a plain zip. Keys of the usual `age1…` kind and post-quantum `age1pq1…` keys are accepted.
 - The configured key is the public key, so the server cannot decrypt backups. Keep the private key elsewhere: without it, encrypted backups cannot be restored.
-- A file is given its final name only after it has been fully written to the share.
-- Old backups are deleted after a configurable period (default 30 days).
+- A file is written under a temporary name (`.split-brain-….partial`), flushed, and renamed only when whole. Partial files older than an hour are deleted at the start of a run.
+- Old backups are deleted after a configurable period (default 30 days), judged by the timestamp in the name. The newest backup of each domain and of `system.db` is always kept, so a share that stopped working does not lose its last good backup.
+- **Removal list:** `split-brain-removed.txt` on the share holds the IDs of permanently removed documents, one per line, and nothing else. It is rewritten from `system.db` at the start of every backup run and again right after every permanent removal, so a backup is never newer than the list beside it and a removal made since the last backup is on the share at once.
+- **Schedule:** `SPLIT_BRAIN_BACKUP_SCHEDULE` is `HH:MM` (UTC, every day; default `02:00`) or `every <number><s|m|h>`. A run missed because the API was stopped is not made up. Runs never overlap, and a failure in one domain does not stop the others.
+- **Settings:** `SPLIT_BRAIN_BACKUP_DIR` (the mounted share; backups are off when it is not set), `SPLIT_BRAIN_BACKUP_SCHEDULE`, `SPLIT_BRAIN_BACKUP_AGE_PUBLIC_KEY` and `SPLIT_BRAIN_BACKUP_RETENTION_DAYS`. The API refuses to start if any of the last three is set without the first, or has a value it cannot read, rather than back up nothing or back up unencrypted by mistake.
 
-**Restore** is a command in the API image that restores one domain or the whole system. For encrypted backups you supply the private key when you run it. It applies the removal list before the domain is opened again, and the test suite restores a backup on every run.
+**Restore** is a command in the API image that restores one domain or the whole system, with the API stopped:
 
-**Backup status** shows on the admin screen and in the health endpoint: the last success for each domain and any failure since. The health endpoint includes these details only for a signed-in system admin. A failed backup does not mark the API unhealthy, so OpenShift will not restart it for that.
+```
+split-brain-api restore --system | --domain <id> [--from <share>] [--data-dir <folder>] [--identity <age identity file>]
+```
+
+- `--from` and `--data-dir` default to `SPLIT_BRAIN_BACKUP_DIR` and `SPLIT_BRAIN_DATA_DIR`. For encrypted backups `--identity` names the private key, which is read only for the run. It uses the newest backup of each target.
+- `--system` restores `system.db` and every domain it lists, and warns about a listed domain that has no backup (it starts empty). `--domain` restores one domain.
+- It never overwrites: it refuses when `system.db` or the domain's folder is already there, so move the damaged one away first. Everything is unpacked and cleaned in a working folder inside the data folder, and moved into place only when finished.
+- **The removal list is applied before a domain is opened again.** The IDs come from `system.db` (the restored one, or for `--domain` the one in the data folder) and from the copy on the share. For each ID the command does what a permanent removal does: `removal::rewrite`, then `PRAGMA secure_delete` and `removal::record` with an audit entry, then `removal::finish`, and finally `state.db` is compacted. A `--system` restore also adds the IDs from the share to the restored `removed_documents`, so the next list is not shorter than the last.
+- Zip entries that would leave the target folder, or that are not a repository, `blobs`, `state.db` or `system.db`, are refused.
+- The test suite restores backups on every run, plain and encrypted, and checks that a document removed after the backup was taken is gone from every commit, object and database page of the restored domain.
+
+**Backup status** shows on `GET /backups` (the admin screen's source in step 6) and in the health endpoint: the last success for each domain, for `system.db` and for the removal list, and any failure since, with the reason. The health endpoint includes these details only for a signed-in system admin. A failed backup does not mark the API unhealthy, so OpenShift will not restart it for that. The status is kept in `backup-status.json` beside `system.db`, not inside it, so restoring a database does not bring back an old status.
 
 Tests come in two parts:
 
@@ -352,7 +367,7 @@ Tests come in two parts:
 
 `make release` runs both.
 
-**Settings** the API reads: `SPLIT_BRAIN_DATA_DIR`, `SPLIT_BRAIN_KEYCLOAK_URL` and `SPLIT_BRAIN_KEYCLOAK_REALM` (the issuer is `<url>/realms/<realm>`), `SPLIT_BRAIN_API_CLIENT_ID` (the audience, default `split-brain-api`), `SPLIT_BRAIN_WEB_CLIENT_ID` (default `split-brain-web`), `SPLIT_BRAIN_KEYCLOAK_CA_FILE` and `SPLIT_BRAIN_MAX_TOKEN_LIFETIME`.
+**Settings** the API reads: `SPLIT_BRAIN_DATA_DIR`, `SPLIT_BRAIN_KEYCLOAK_URL` and `SPLIT_BRAIN_KEYCLOAK_REALM` (the issuer is `<url>/realms/<realm>`), `SPLIT_BRAIN_API_CLIENT_ID` (the audience, default `split-brain-api`), `SPLIT_BRAIN_WEB_CLIENT_ID` (default `split-brain-web`), `SPLIT_BRAIN_KEYCLOAK_CA_FILE` and `SPLIT_BRAIN_MAX_TOKEN_LIFETIME`, plus the four `SPLIT_BRAIN_BACKUP_*` settings under Backups.
 
 **Local development** needs no OpenShift:
 

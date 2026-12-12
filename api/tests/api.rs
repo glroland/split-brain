@@ -178,6 +178,7 @@ async fn health_is_the_only_route_without_sign_in() {
         (Method::DELETE, format!("/domains/{domain}/members")),
         (Method::GET, format!("/domains/{domain}/audit")),
         (Method::GET, "/audit".to_string()),
+        (Method::GET, "/backups".to_string()),
         (Method::GET, "/agents".to_string()),
         (Method::POST, "/agents".to_string()),
         (Method::PATCH, "/agents/x".to_string()),
