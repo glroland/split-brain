@@ -10,7 +10,7 @@ Split Brain is a knowledge base that a person and their AI agents both read and 
 4. **One backend, many clients.** The web app, MCP server and other apps follow the same rules.
 5. **Agent context comes first.** When designs conflict, favour agent use, without breaking principle 1.
 
-**Not goals for now:** offline use, editing the files directly outside the system, handwriting input, and building or running agents. The system is a tool that many agents can use.
+**Not goals for now:** offline use, editing the files directly outside the system, handwriting input, and building or running agents. The system is a tool that many agents can use. The one exception is the web app's chat (F90): a read-only assistant with a fixed set of tools, not an agent that acts on its own.
 
 ## Users and use cases
 
@@ -109,6 +109,7 @@ Access is denied unless a role grants it, and the same rules apply to people, ap
 | View a domain's audit log and change list | No | No | Yes | No |
 | Export a domain | No | No | Yes | No |
 | Assign roles in a domain | No | No | Yes | Yes |
+| Turn AI chat on or off for a domain | No | No | Yes | No |
 | Create, rename and archive domains | No | No | No | Yes |
 
 A system admin has no access to content without also holding a domain role.
@@ -158,6 +159,7 @@ Everything stored is a document, and its type decides how it is shown, edited an
 | F79 | Find documents by one or more tags, matching any or all, alone or combined with word search and other filters | 1a |
 | F80 | Agents can list tags, search by tag and add or remove tags through MCP | 1b |
 | F89 | Through MCP, an agent works in one domain at a time, as read or read/write, and can never administer anything, permanently remove anything, view the trash or restore from it (it can move a document to the trash), or delete or rename a tag (it can add a tag to a document and take one off) | 1b |
+| F90 | The web app has a chat that answers questions about the open domain with a language model, using local read-only tools (search, browse, read, tags, links, history, changes) run with the asker's own role. It is off for each domain until a domain admin turns it on, and is not offered when the server has no model set up | 1b |
 
 ### History and safety
 
@@ -268,7 +270,7 @@ Each phase ends when the system proves itself in daily use, not when a feature l
 | Phase | Delivers | Done when |
 | --- | --- | --- |
 | 1a. Core | Sign-in, domains, roles, markdown documents, links, word search, history, REST API, simple web app | You take real notes in it |
-| 1b. Agent access | MCP, other document types, changes since, export, safety limits | An agent uses your notes for a real task |
+| 1b. Agent access | MCP, other document types, changes since, export, safety limits, the web chat | An agent uses your notes for a real task |
 | 1c. Move in | OneNote import and bulk clean-up | Your OneNote material is imported and checked |
 | 2. Smarter and collaborative | Search by meaning, context requests, visual editor, quick capture, live co-editing, iOS app, notices | You no longer open OneNote for new notes |
 | 3. Richer | Video, text in photos, suggested links, agent proposals, email digests | Set once phase 2 has been in use |

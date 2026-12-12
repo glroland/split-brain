@@ -89,6 +89,30 @@ pub fn state_migrations() -> Vec<String> {
     ]
 }
 
+/// Whether a domain's admin has allowed the AI chat to read its documents
+/// (the requirements keep outside AI services off until enabled). Kept in
+/// the domain's `meta` table, so it is backed up with the domain.
+pub fn chat_enabled(conn: &Connection) -> Result<bool, ApiError> {
+    Ok(conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'chat_enabled'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .as_deref()
+        == Some("1"))
+}
+
+pub fn set_chat_enabled(conn: &Connection, enabled: bool) -> Result<(), ApiError> {
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES ('chat_enabled', ?1)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [if enabled { "1" } else { "0" }],
+    )?;
+    Ok(())
+}
+
 /// Append-only: nothing in the API updates or deletes rows of this table.
 const AUDIT: &str = "CREATE TABLE audit (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,

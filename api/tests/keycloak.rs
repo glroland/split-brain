@@ -141,6 +141,7 @@ impl Api {
                 max_token_lifetime: 300,
             },
             backup: None,
+            chat: None,
         };
         let state = AppState::open(&config).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -268,6 +269,7 @@ async fn tokens_for_another_audience_or_realm_are_refused() {
             max_token_lifetime: 300,
         },
         backup: None,
+        chat: None,
     };
     let other = AppState::open(&config).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

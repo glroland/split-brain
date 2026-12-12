@@ -169,6 +169,7 @@ impl Stack {
                 max_token_lifetime: 300,
             },
             backup: None,
+            chat: None,
         };
         let state = AppState::open(&settings).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

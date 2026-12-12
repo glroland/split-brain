@@ -6,6 +6,7 @@ import { Link } from "./Link";
 import { Logo } from "./Logo";
 import { match, navigate, useLocation } from "./router";
 import { Browse } from "./screens/Browse";
+import { ChatWidget } from "./screens/ChatWidget";
 import { DocumentView } from "./screens/DocumentView";
 import { DomainAdmin } from "./screens/DomainAdmin";
 import { Edit } from "./screens/Edit";
@@ -199,9 +200,17 @@ function Workspace({ path, collapsed }: { path: string; collapsed: boolean }) {
         <main>
           <Screen path={path} />
         </main>
+        <ChatWidget key={domain.id} documentId={openDocument(path)} />
       </div>
     </TreeContext.Provider>
   );
+}
+
+/** The document on screen, which the chat is shown. */
+function openDocument(path: string): string | undefined {
+  const found =
+    match("/d/:domain/doc/:id", path) ?? match("/d/:domain/edit/:id", path) ?? match("/d/:domain/history/:id", path);
+  return found?.id;
 }
 
 function SystemScreen({ path }: { path: string }) {

@@ -38,6 +38,25 @@ To run them all together over HTTPS, with a throwaway Keycloak:
 make dev
 ```
 
+### Chat
+
+The web app has a chat window that answers questions about a domain's
+documents. It is off until you point the API at an OpenAI-compatible model, in
+the shell you start it from, and a domain admin turns it on for each domain
+(Admin, AI chat), since the text of documents goes to that model:
+
+```sh
+export SPLIT_BRAIN_CHAT_BASE_URL=https://models.example.com/v1
+export SPLIT_BRAIN_CHAT_MODEL=your-model-name
+export SPLIT_BRAIN_CHAT_API_KEY=...   # optional
+make run-api
+```
+
+The address must be `https://`, except that `http://` is allowed with plain
+HTTP `make run-api` (which sets `SPLIT_BRAIN_INSECURE_HTTP=true`), for a model
+on this machine. The model has to support tool calling. Use
+`SPLIT_BRAIN_CHAT_CA_FILE` if its certificate comes from a private authority.
+
 This serves the web app at <https://localhost:5173>, the API at
 <https://localhost:8443/api/v1/health>, the MCP server at
 <https://localhost:8445/mcp> and a throwaway Keycloak at

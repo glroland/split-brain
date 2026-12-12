@@ -24,6 +24,10 @@ pub enum ApiError {
     EditConflict(serde_json::Value),
     /// The text looks like it holds a password or key; the caller may confirm.
     SecretWarning(Vec<crate::secrets::Finding>),
+    /// A domain's admin has not turned the AI chat on for it.
+    ChatDisabled,
+    /// A part of the server that is not set up, such as the chat's model.
+    Unavailable(&'static str),
     Internal,
 }
 
@@ -112,6 +116,16 @@ impl IntoResponse for ApiError {
                 )
                     .into_response()
             }
+            Self::ChatDisabled => problem(
+                StatusCode::FORBIDDEN,
+                "Chat Disabled",
+                Some("AI chat is off for this domain; a domain admin can turn it on".into()),
+            ),
+            Self::Unavailable(why) => problem(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Service Unavailable",
+                Some(why.to_string()),
+            ),
             Self::Internal => problem(StatusCode::INTERNAL_SERVER_ERROR, "Internal Error", None),
         }
     }

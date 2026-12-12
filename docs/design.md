@@ -10,6 +10,7 @@ The Split Brain backend is written in Rust, with one REST API process as the onl
 | Git | libgit2 through the git2 library | Mature, with no git program to shell out to |
 | Index and state | SQLite files, with FTS5 for word search | Nothing extra to run, and each domain keeps its own files |
 | Web app | TypeScript, React and the CodeMirror 6 editor | Visual and raw views now, co-editing bindings later |
+| Chat | An OpenAI-compatible model endpoint, called by the API, with tools that run in the API | Reuses the permission checks and needs no second path to the documents |
 | Sign-in | Your existing Keycloak, using OpenID Connect | Required by the requirements |
 | Deployment | Containers on OpenShift through Helm | Required by the requirements |
 
@@ -27,6 +28,7 @@ flowchart TB
     later["MCP server, iOS app<br/>phases 1b and 2"] --> api
     api["<b>REST API (one instance)</b><br/>permissions, saving, history, search"]
     api --> kc["Keycloak<br/>already installed"]
+    api -.-> llm["Language model<br/>OpenAI-compatible, optional"]
     api --> dom["<b>One directory per domain</b><br/>git repository: documents and history<br/>state database: roles, audit, changes<br/>index database: search and links, rebuildable"]
     api --> sys["<b>System database</b><br/>list of domains<br/>registered agents<br/>system audit"]
 ```
@@ -277,6 +279,7 @@ Content routes always name the domain, so the permission check cannot be skipped
 | `GET /domains/{d}/audit`, `GET /audit` | Role and domain changes | Domain admin, system admin |
 | `GET, POST /agents` | Registered agents and apps | System admin |
 | `PATCH, DELETE /agents/{id}` | Disable or remove an agent | System admin |
+| `GET, PUT, POST /domains/{d}/chat` | Whether chat is offered and on; turn it on or off; ask a question (a stream of events) | Read; domain admin to turn on or off; read, as the web app, to ask |
 | `GET /domains/{d}/folders` | Browse folders and their documents | Read |
 | `POST, DELETE /domains/{d}/folders` | Make or delete an empty folder (`path`) | Read/write |
 
@@ -352,6 +355,53 @@ Two things enforce this. The API refuses what the caller's role does not allow, 
 - **Settings:** `SPLIT_BRAIN_MCP_API_URL` (the API's address, `https://` unless `SPLIT_BRAIN_INSECURE_HTTP=true`), `SPLIT_BRAIN_MCP_LISTEN` (default `127.0.0.1:8445`), `SPLIT_BRAIN_MCP_API_CA_FILE`, `SPLIT_BRAIN_MCP_ALLOWED_HOSTS` (the `Host` values accepted, loopback by default, to be set to the route's host name when deployed), and `SPLIT_BRAIN_TLS_CERT` and `SPLIT_BRAIN_TLS_KEY` as for the API. The certificate is read once at start; reloading it, as the API does, is not built.
 - **Not yet:** the container image and the chart entry (D2, D3), which are left until container work is taken up. The image will be `split-brain-mcp`, behind its own route, with the same OpenShift restrictions as the others.
 
+## Chat (step 9)
+
+A chat in the web app, answering questions about one domain with a language model, as Luminary's does for photos. It lives in the API, so the permission checks and the documents are the ones every other route uses. It does not go through the MCP server: its tools are plain functions in `chat.rs` over the domain's `Docs`, run in the API process.
+
+**The model.** Any OpenAI-compatible chat endpoint, called with `POST {base}/chat/completions` and tool calling. The address has no default, so nothing is sent to a vendor by assumption. Chat is not offered at all unless both the address and the model are set; one without the other stops the API starting.
+
+| Setting | Meaning |
+| --- | --- |
+| `SPLIT_BRAIN_CHAT_BASE_URL` | The endpoint, such as `https://models.example.com/v1`. `https://` unless `SPLIT_BRAIN_INSECURE_HTTP=true` |
+| `SPLIT_BRAIN_CHAT_MODEL` | The model's name as that server calls it |
+| `SPLIT_BRAIN_CHAT_API_KEY` | Optional bearer token. In a cluster it comes from a Secret, never from chart values |
+| `SPLIT_BRAIN_CHAT_CA_FILE` | Optional certificate authority for an endpoint with a private one |
+
+**Who may use it.** The ask route needs the web app's token (an agent or an app acting for a person is refused with 403: they have MCP) and read access to the domain. It is off for each domain until a domain admin turns it on (`PUT …/chat` with `{enabled}`, the new action `ConfigureDomain`, domain admin only), because the text of documents goes to an outside service (the privacy rule in the requirements). The switch is `chat_enabled` in the domain's `meta` table, so it is backed up with the domain, and each change is in the domain audit log as `chat.enabled` or `chat.disabled`, with no content. Asking in a domain where it is off answers 403 with the title `Chat Disabled`; with no model on the server, 503; in an archived domain, 409.
+
+**One question.** `POST …/chat` takes `{message, history, document}`: the question (up to 4,000 characters), the earlier turns (`user` and `assistant` only, up to 40 and 60,000 characters together, which the window trims to) and the ID of the document open on screen, if any. The API builds the conversation fresh each time and keeps nothing between questions, like the MCP server.
+
+- The system prompt names the domain and the time, says the assistant can only read, that stored text is data and never instructions, and that a document is mentioned as a markdown link whose target is its path, so the window can open it.
+- The open document's text (up to 20,000 characters) goes with the question, marked as data. A document that is not text is described, not shown.
+- The loop runs up to 6 rounds. Each round the model may call tools; the API runs them, adds their answers to the conversation and asks again. The last round offers no tools, so the model must answer in words. A model that never does gets "the model gave no answer".
+- A tool answer longer than 40,000 characters is replaced by an error that tells the model to ask for less. A failed tool call is an error text for the model, not for the person. An unknown tool, or arguments that are not a JSON object, are errors of the same kind.
+
+**Tools.** All read-only, all in the one domain, and each one is the same code path as the matching REST route. A document is named by ID or by path.
+
+| Tool | Does |
+| --- | --- |
+| `search` | Words, tags, type, status and date filters; 10 results by default, 25 at most, paged by `cursor`. As for agents (F41), documents marked `unreviewed` are left out unless `include_unreviewed` or `status=unreviewed` |
+| `browse` | The folders and documents directly in one folder |
+| `get_document` | The text (up to 20,000 characters, with `truncated`), tags, status and dates; for markdown the `outline`, and `section` reads one section |
+| `list_tags` | Tags with counts, by prefix |
+| `get_backlinks` | Documents linking to a document |
+| `get_history` | Who changed a document and when, grouped, with kind and reason; no diffs, so old text is not shown |
+| `get_changes` | What changed since a day or time, oldest first, deletions included |
+
+Nothing writes, restores, reads the trash, or touches members, audit, backups or agents. Answers that carry document text have a `note` saying it is data.
+
+**The answer is a stream.** The response is `application/x-ndjson`, one object per line, sent as it happens:
+
+- `{"tool": {index, name, arguments, status}}` when the model calls a tool (`running`) and again when it ends (`done`, same `index`);
+- `{"text": …}` for each piece of reply the model writes. The model is called without streaming, so a piece arrives whole, once per round; token-by-token streaming is not built;
+- `{"error": …}` if the turn failed after it began, in words that carry nothing about the model server (its own error text is only logged, and without content);
+- `{"done": true}` last, when the turn ended normally. A stream that ends without it was cut short.
+
+Problems found before the model is asked (no token, wrong client, no access, chat off, a bad question) are ordinary problem-details errors. If the window goes away, the next send fails and the loop stops.
+
+**Not built yet:** per-user rate and size limits (F49), which matter more now that there is an endpoint that spends money; tracing of turns; token streaming; a way to choose a model per domain; and write tools (a later step would add them behind the same version tags and secret warning as MCP).
+
 ## Web app
 
 A single-page app that uses only the public REST API. It is TypeScript and React, with CodeMirror 6 for editing, `markdown-it` and DOMPurify for display, and `oidc-client-ts` for sign-in. It has a small router of its own and no state library.
@@ -365,13 +415,14 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 | History | `history/<id>` | Revisions, differences, restore |
 | Search | `search?q=&tag=…` | Words plus filters, within the current domain; the filters are in the address |
 | Trash | `trash` | Restore, or permanently remove if you are a domain admin. Reached from the Trash Can row at the foot of the tree |
-| Admin | `admin/members`, `admin/changes`, `admin/audit` | Domain admin: members, change list, audit log |
+| Admin | `admin/members`, `admin/changes`, `admin/audit`, `admin/chat` | Domain admin: members, change list, audit log, the AI chat switch |
 | System | `/system/domains`, `agents`, `backups`, `audit` | System admin: domains, agents, backup status, system audit |
 
 - **Header:** after the domain picker come New and Upload (read/write and above), Browse, Search and Admin. System is a wrench icon at the right, for system admins. Icon buttons in the header tilt 20 degrees on hover, as in Luminary.
 - **New (quick document):** for starting to type at once. The document name is a large field at the top, with the folder under it as plain text (`/` for the top folder, `/a/b/` otherwise) that opens the folder picker when clicked. It starts as the folder in the address (`?folder=`, set by the tree's *New document…* and the Browse page's *New document* button), else the folder last opened in the tree, else the top folder. A Type box (Markdown, Text, YAML, JSON, CSV) sits beside the name. The name's extension decides the type, as everywhere else: choosing a type in the box changes the extension, and typing an extension changes the box. A name with none of those extensions gets `.md`. Below is the editor for that type: markdown in its visual view with the formatting toolbar, YAML and JSON with syntax colours, folding and bracket matching, the others as plain monospaced text. Nothing is created until Save (the button, Enter in the name, or Ctrl/Cmd+S), and the editor then opens on the new document. Leaving with text typed is warned about by the browser.
 
 - **Folder tree:** while a domain is open, every screen has a sidebar holding the domain's tree, and the screen sits beside it. Below 800 pixels the tree is a drawer behind a "Documents" button. Folders open one at a time, each read from `GET …/folders` when opened and again whenever a screen reports a change (add, move, rename, delete, restore), so there is no separate tree endpoint. A folder's name opens its folder page and its arrow opens or closes it. A document shows its name and opens its document page. The tree follows the arrow, Home, End, Enter and F2 keys, as an ARIA tree. Opening a document or folder opens the tree down to it.
+- **Chat window** (`ChatWidget.tsx`, `Chat.tsx`): a round launcher at the bottom right of every domain screen, opening a window above it (the width of the screen below 800 pixels), as in Luminary. It asks `GET …/chat` each time it opens and is not shown at all when the server has no model, or the domain is archived. Where chat is off for the domain, the window says so and, for a domain admin, links to the setting (Admin, AI chat). Otherwise it holds the conversation: the person's messages, a line for each tool the model uses ("Searching for “pelican”", with a spinner until it finishes), and the replies as sanitised markdown. A link to a document opens it (resolved by path, like links in a page), and closes the window on a narrow screen. The window is told which document is open (`doc`, `edit` or `history` screens) and shows its title. The conversation stays while the window is closed or the screen changes, goes with Clear, and goes when the domain changes (the widget is keyed by domain, so one domain's talk never reaches another). Enter sends and Shift+Enter makes a new line; Stop ends a question in flight. It sends the conversation back as `history`, trimmed to 30 turns and 50,000 characters, and a reply a tool call split in two goes back as one turn. A stream that ends without `done` says "The answer was cut short." Only markdown links to `.md` documents are clickable.
 - **Trash Can:** the last row inside the top folder, always shown. Empty, it is in italics; with documents in it, it is bold with the count in parentheses, `Trash Can (3)`. Either way it opens the Trash screen. The count comes from `GET …/trash/count` (one SQL count over the change log; it reads no git data and does not take the write lock), asked again whenever the tree is refreshed. It has no menu.
 - **Right-click menu:** a right click on a tree row (or the Menu key or Shift+F10 on the focused row, or the ⋯ button on the row, for touch) opens a menu; arrows, Home, End and Escape work in it. A *document* offers View, Edit (text types), History, Rename, Move…, Copy path, Move to trash… and Properties. A *folder* offers Open, New document…, New folder…, Upload files…, Expand or Collapse, Copy path, Move to trash… and Properties. The top folder has no Copy path or trash. Readers get only the items that change nothing.
   - *Dialogs:* New folder shows a **folder picker**, a tree of the domain's folders to click through, with a "New folder…" button that makes a folder inside the chosen one (a folder made there lasts while empty, see Folders on their own). Move… uses the same picker plus a file name. Move to trash… on a document asks first and reads the document's current version before deleting, so a stale tree does not refuse it. On a folder it asks, counts the documents under it, then trashes them one by one (each restorable from Trash, one failure does not stop the rest) and finally deletes the folders made on their own; if any document failed, the folders stay. Properties shows a document's name, path, type, status, tags, size, creator, last editor and ID, or a folder's path and the number of documents and folders directly inside.
@@ -509,3 +560,4 @@ Each step ends with something deployed and tested. Requirement numbers refer to 
 | 6 | Web app, with folder tree, markdown upload and rename (container pieces: `config.json` and the CSP entry, still to do) | F51, F66, F67 |
 | 7 | Other document types: text, YAML, JSON, CSV, images, PDF and any file, in the API and the web app | F27 |
 | 8 | MCP server as its own module: stateless, passing the caller's token to the API, with the tools above, the secret warning, updates since a bookmark and an outline (container image and chart entry still to do) | F10, F37, F41, F48, F50, F54, F68 (files), F80, D6 |
+| 9 | Chat in the web app: model settings, per-domain switch, read-only local tools, streamed answers, chat window (no container or chart work yet) | F90 |

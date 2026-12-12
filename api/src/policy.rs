@@ -43,13 +43,15 @@ pub enum Action {
     AssignRoles,
     /// View a domain's audit log and change list.
     ViewDomainAudit,
+    /// Change a domain's own settings, such as whether AI chat is on.
+    ConfigureDomain,
     /// Create, rename and archive domains.
     ManageDomains,
     /// Register agents, and view the system audit log.
     ManageSystem,
 }
 
-pub const ACTIONS: [Action; 9] = [
+pub const ACTIONS: [Action; 10] = [
     Action::ReadContent,
     Action::WriteContent,
     Action::RestoreContent,
@@ -57,6 +59,7 @@ pub const ACTIONS: [Action; 9] = [
     Action::ExportDomain,
     Action::AssignRoles,
     Action::ViewDomainAudit,
+    Action::ConfigureDomain,
     Action::ManageDomains,
     Action::ManageSystem,
 ];
@@ -74,9 +77,10 @@ pub fn allowed(grant: Grant, action: Action) -> bool {
     match action {
         Action::ReadContent => at_least(Role::Read),
         Action::WriteContent | Action::RestoreContent => at_least(Role::ReadWrite),
-        Action::PermanentRemove | Action::ExportDomain | Action::ViewDomainAudit => {
-            at_least(Role::Admin)
-        }
+        Action::PermanentRemove
+        | Action::ExportDomain
+        | Action::ViewDomainAudit
+        | Action::ConfigureDomain => at_least(Role::Admin),
         Action::AssignRoles => at_least(Role::Admin) || grant.system_admin,
         Action::ManageDomains | Action::ManageSystem => grant.system_admin,
     }
@@ -101,7 +105,7 @@ mod tests {
     /// without a domain role.
     #[test]
     fn every_cell_of_the_permissions_table() {
-        let table: [(Action, [bool; 5]); 9] = [
+        let table: [(Action, [bool; 5]); 10] = [
             (ReadContent, [false, true, true, true, false]),
             (WriteContent, [false, false, true, true, false]),
             (RestoreContent, [false, false, true, true, false]),
@@ -109,6 +113,7 @@ mod tests {
             (ExportDomain, [false, false, false, true, false]),
             (AssignRoles, [false, false, false, true, true]),
             (ViewDomainAudit, [false, false, false, true, false]),
+            (ConfigureDomain, [false, false, false, true, false]),
             (ManageDomains, [false, false, false, false, true]),
             (ManageSystem, [false, false, false, false, true]),
         ];

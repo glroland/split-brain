@@ -10,6 +10,7 @@ publish = false
 age = "0.13"
 axum = "0.8"
 axum-server = { version = "0.9", features = ["tls-rustls"] }
+futures-util = { version = "0.3", default-features = false }
 git2 = { version = "0.21.0", default-features = false }
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }

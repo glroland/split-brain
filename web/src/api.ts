@@ -61,6 +61,11 @@ export interface Api {
   get<T>(path: string, options?: RequestOptions): Promise<T>;
   /** A stored file's bytes. */
   blob(path: string, options?: RequestOptions): Promise<Blob>;
+  /**
+   * Posts JSON and reads the answer as lines of JSON, handing each to
+   * `onEvent` as it arrives. Resolves when the answer ends.
+   */
+  stream(path: string, body: unknown, onEvent: (event: Record<string, unknown>) => void, signal?: AbortSignal): Promise<void>;
 }
 
 const root = "/api/v1";
@@ -147,6 +152,29 @@ export function createApi(
       if (response.status === 401) response = await send("GET", path, options, true);
       if (!response.ok) throw problem(response, await response.json().catch(() => undefined));
       return response.blob();
+    },
+    async stream(path, body, onEvent, signal) {
+      const options: RequestOptions = { body, signal };
+      let response = await send("POST", path, options, false);
+      if (response.status === 401) response = await send("POST", path, options, true);
+      if (!response.ok) throw problem(response, await response.json().catch(() => undefined));
+      const reader = response.body?.getReader();
+      if (!reader) throw new ApiError(502, "Bad Gateway", "the answer could not be read as it arrived");
+      const decoder = new TextDecoder();
+      let pending = "";
+      const lines = (final: boolean) => {
+        const parts = pending.split("\n");
+        pending = final ? "" : (parts.pop() ?? "");
+        for (const line of parts) if (line.trim()) onEvent(JSON.parse(line) as Record<string, unknown>);
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        pending += decoder.decode(value, { stream: true });
+        lines(false);
+      }
+      pending += decoder.decode();
+      lines(true);
     },
   };
 }

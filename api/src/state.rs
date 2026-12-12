@@ -23,6 +23,8 @@ pub struct AppState {
     pub verifier: Verifier,
     pub system: Db,
     pub backups: Backups,
+    /// The chat's model; absent when none is configured.
+    pub chat: Option<Arc<crate::chat::Model>>,
     root: PathBuf,
     states: Mutex<HashMap<String, (Db, Docs)>>,
 }
@@ -40,6 +42,12 @@ impl AppState {
             verifier: Verifier::new(config.auth.clone())?,
             system,
             backups: Backups::new(config.backup.clone(), &root),
+            chat: config
+                .chat
+                .as_ref()
+                .map(crate::chat::Model::new)
+                .transpose()?
+                .map(Arc::new),
             root,
             states: Mutex::default(),
         });

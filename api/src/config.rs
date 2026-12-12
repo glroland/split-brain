@@ -10,6 +10,22 @@ pub struct Config {
     pub auth: AuthConfig,
     /// Absent when no backup share is configured.
     pub backup: Option<BackupConfig>,
+    /// Absent when no model endpoint is configured, which turns chat off.
+    pub chat: Option<ChatConfig>,
+}
+
+/// The OpenAI-compatible endpoint the chat talks to. Never assumed to be
+/// `api.openai.com`: the address has no default.
+#[derive(Clone, Debug)]
+pub struct ChatConfig {
+    /// The endpoint's base address, such as `https://models.example.com/v1`.
+    pub base_url: String,
+    /// The model's name as that server calls it.
+    pub model: String,
+    /// Sent as a bearer token. Local servers often need none.
+    pub api_key: Option<String>,
+    /// A certificate authority to trust, for an endpoint with a private one.
+    pub ca_file: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -179,12 +195,15 @@ impl Config {
             max_token_lifetime,
         };
         let backup = backup_from(&path, &text)?;
+        let insecure = matches!(transport, Transport::InsecureHttp);
+        let chat = chat_from(&path, &text, insecure)?;
         Ok(Self {
             listen,
             transport,
             data_dir: required("SPLIT_BRAIN_DATA_DIR")?,
             auth,
             backup,
+            chat,
         })
     }
 }
@@ -225,6 +244,43 @@ fn backup_from(
         schedule,
         age_public_key,
         retention_days,
+    }))
+}
+
+/// Chat is off unless the endpoint and model are both given. Half a setup is
+/// an error, so a typo does not quietly turn the chat off.
+fn chat_from(
+    path: &impl Fn(&str) -> Option<PathBuf>,
+    text: &impl Fn(&str) -> Option<String>,
+    insecure: bool,
+) -> Result<Option<ChatConfig>, String> {
+    const OTHERS: [&str; 3] = [
+        "SPLIT_BRAIN_CHAT_MODEL",
+        "SPLIT_BRAIN_CHAT_API_KEY",
+        "SPLIT_BRAIN_CHAT_CA_FILE",
+    ];
+    let Some(base_url) = text("SPLIT_BRAIN_CHAT_BASE_URL") else {
+        return match OTHERS.iter().find(|name| text(name).is_some()) {
+            Some(name) => Err(format!(
+                "{name} is set but SPLIT_BRAIN_CHAT_BASE_URL is not"
+            )),
+            None => Ok(None),
+        };
+    };
+    let base_url = base_url.trim_end_matches('/').to_string();
+    let secure = base_url.starts_with("https://");
+    let plain = base_url.starts_with("http://");
+    if !(secure || plain && insecure) {
+        return Err(format!(
+            "SPLIT_BRAIN_CHAT_BASE_URL {base_url:?} must start with https:// \
+             (http:// only with SPLIT_BRAIN_INSECURE_HTTP=true)"
+        ));
+    }
+    Ok(Some(ChatConfig {
+        base_url,
+        model: required_text(text, "SPLIT_BRAIN_CHAT_MODEL")?,
+        api_key: text("SPLIT_BRAIN_CHAT_API_KEY"),
+        ca_file: path("SPLIT_BRAIN_CHAT_CA_FILE"),
     }))
 }
 
@@ -377,6 +433,64 @@ mod tests {
             let error = load(&vars).err().unwrap();
             assert!(error.contains(name), "{error}");
         }
+    }
+
+    #[test]
+    fn chat_is_off_without_an_endpoint_and_refuses_half_a_setup() {
+        let config = load(&[("SPLIT_BRAIN_INSECURE_HTTP", "true")]).unwrap();
+        assert!(config.chat.is_none());
+        let error = load(&[
+            ("SPLIT_BRAIN_INSECURE_HTTP", "true"),
+            ("SPLIT_BRAIN_CHAT_MODEL", "m"),
+        ])
+        .err()
+        .unwrap();
+        assert!(error.contains("SPLIT_BRAIN_CHAT_BASE_URL"), "{error}");
+        let error = load(&[
+            ("SPLIT_BRAIN_INSECURE_HTTP", "true"),
+            ("SPLIT_BRAIN_CHAT_BASE_URL", "https://models.example.com/v1"),
+        ])
+        .err()
+        .unwrap();
+        assert!(error.contains("SPLIT_BRAIN_CHAT_MODEL"), "{error}");
+    }
+
+    #[test]
+    fn chat_settings_and_the_https_rule() {
+        let on = [
+            ("SPLIT_BRAIN_INSECURE_HTTP", "true"),
+            (
+                "SPLIT_BRAIN_CHAT_BASE_URL",
+                "https://models.example.com/v1/",
+            ),
+            ("SPLIT_BRAIN_CHAT_MODEL", "some-model"),
+        ];
+        let chat = load(&on).unwrap().chat.unwrap();
+        assert_eq!(chat.base_url, "https://models.example.com/v1");
+        assert_eq!(chat.model, "some-model");
+        assert!(chat.api_key.is_none());
+
+        // Plain HTTP to a model only on a developer machine.
+        let plain = |insecure: bool| {
+            let mut vars = vec![
+                ("SPLIT_BRAIN_CHAT_BASE_URL", "http://localhost:11434/v1"),
+                ("SPLIT_BRAIN_CHAT_MODEL", "m"),
+            ];
+            if insecure {
+                vars.push(("SPLIT_BRAIN_INSECURE_HTTP", "true"));
+            } else {
+                vars.push(("SPLIT_BRAIN_TLS_CERT", "/c"));
+                vars.push(("SPLIT_BRAIN_TLS_KEY", "/k"));
+            }
+            load(&vars)
+        };
+        assert!(plain(true).unwrap().chat.is_some());
+        assert!(
+            plain(false)
+                .err()
+                .unwrap()
+                .contains("SPLIT_BRAIN_CHAT_BASE_URL")
+        );
     }
 
     #[test]

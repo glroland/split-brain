@@ -179,6 +179,7 @@ pub fn config(realm: &Realm, dir: &std::path::Path) -> Config {
         data_dir: dir.to_path_buf(),
         auth: realm.auth_config(),
         backup: None,
+        chat: None,
     }
 }
 
@@ -208,8 +209,23 @@ impl Api {
         dir: PathBuf,
         backup: Option<split_brain_api::config::BackupConfig>,
     ) -> Self {
+        Self::start_full(realm, dir, backup, None).await
+    }
+
+    /// Starts with the chat's model configured.
+    pub async fn start_chat(name: &str, chat: split_brain_api::config::ChatConfig) -> Self {
+        Self::start_full(Realm::start().await, temp_dir(name), None, Some(chat)).await
+    }
+
+    async fn start_full(
+        realm: Realm,
+        dir: PathBuf,
+        backup: Option<split_brain_api::config::BackupConfig>,
+        chat: Option<split_brain_api::config::ChatConfig>,
+    ) -> Self {
         let mut settings = config(&realm, &dir);
         settings.backup = backup;
+        settings.chat = chat;
         let state = AppState::open(&settings).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
