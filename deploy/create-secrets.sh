@@ -4,7 +4,10 @@
 #   deploy/create-secrets.sh ocp   OpenShift, the cluster `oc` is logged in to
 #   deploy/create-secrets.sh k3s   the "evolved" k3s cluster (production)
 #
-# Both: split-brain-secrets, holding the chat model's API key.
+# Both: split-brain-secrets, holding the chat model's API key, and
+# split-brain-<ocp|k3s>-pull-secret, for pulling the images. For the latter,
+# give the path of the registry's pull secret (a Secret YAML holding
+# .dockerconfigjson). Keep that file outside this repository.
 # k3s only: a private certificate authority (split-brain-ca) and a certificate
 # for each service (split-brain-{api,web,mcp}-tls). OpenShift issues those
 # itself. The authority's private key is thrown away after signing, so
@@ -15,6 +18,7 @@
 #
 # Optional environment:
 #   NAMESPACE        default: split-brain
+#   PULL_SECRET_FILE skips the question for the pull secret's file
 #   KUBECONFIG_FILE  k3s only; default: the home-utils repo's kubeconfig
 set -euo pipefail
 
@@ -59,6 +63,25 @@ if [[ -n $key ]]; then
     echo "Saved $RELEASE-secrets. Restart the API to pick up a changed key."
 fi
 unset key
+
+pull_file=${PULL_SECRET_FILE:-}
+if [[ -z $pull_file ]]; then
+    read -r -p "Pull secret YAML file (blank to keep what is there, or for none): " pull_file
+fi
+if [[ -n $pull_file ]]; then
+    pull_file=${pull_file/#\~\//$HOME/}
+    [[ -f $pull_file ]] || die "no such file: $pull_file"
+    config=$(awk '$1 == ".dockerconfigjson:" { gsub(/"/, "", $2); print $2; exit }' "$pull_file")
+    [[ -n $config ]] || die "$pull_file holds no .dockerconfigjson"
+    # The name is this cluster's, whatever the file calls it.
+    printf %s "$config" | base64 -d \
+        | "$cli" create secret generic "$RELEASE-$platform-pull-secret" --namespace "$NAMESPACE" \
+            --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin \
+            --dry-run=client -o yaml \
+        | apply
+    unset config
+    echo "Saved $RELEASE-$platform-pull-secret."
+fi
 
 [[ $platform == k3s ]] || exit 0
 

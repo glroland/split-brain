@@ -5,6 +5,9 @@
 image:
   registry: registry.home.glroland.com
   tag: "6"
+  # Made by deploy/create-secrets.sh ocp.
+  pullSecrets:
+    - name: split-brain-ocp-pull-secret
 
 route:
   enabled: true

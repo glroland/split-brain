@@ -10,6 +10,9 @@
 image:
   registry: registry.home.glroland.com
   tag: "6"
+  # Made by deploy/create-secrets.sh k3s.
+  pullSecrets:
+    - name: split-brain-k3s-pull-secret
 
 ingress:
   enabled: true

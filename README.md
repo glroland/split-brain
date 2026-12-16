@@ -88,7 +88,7 @@ it and run `make images push`, or use `deploy/Jenkinsfile`.
 ### OpenShift
 
 ```sh
-deploy/create-secrets.sh ocp          # the chat model's key
+deploy/create-secrets.sh ocp          # the chat model's key and pull secret
 oc apply -f deploy/argo-app.yaml      # Argo CD then follows main
 ```
 
@@ -100,7 +100,7 @@ Without Argo CD, use `make deploy-ocp`.
 Needs `kubectl`, `helm` and the `oidc-login` plugin (kubelogin).
 
 ```sh
-deploy/create-secrets.sh k3s          # certificates and the chat model's key
+deploy/create-secrets.sh k3s          # certificates, the chat model's key and pull secret
 deploy/deploy-k3s.sh
 ```
 
@@ -116,8 +116,9 @@ dev/test is also accepted by production.
 
 `deploy/sso-logout.sh` signs everyone out of a realm.
 
-If the registry needs credentials to pull, create a pull secret in the
-namespace and name it under `image.pullSecrets` in the values file.
+For pulling images, `create-secrets.sh` asks for the path of the registry's pull
+secret YAML and saves it as `split-brain-<ocp|k3s>-pull-secret`, which the
+values files name. Keep that file outside the repository.
 
 `make release` runs every test, pushes the images, packages the chart into
 `dist/` and creates a local git tag for the version in `VERSION`.

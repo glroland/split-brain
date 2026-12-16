@@ -22,6 +22,7 @@ helm lint --strict "$chart" -f "$chart/values-k3s.yaml"
 # --- OpenShift -------------------------------------------------------------
 out=$(render "${ocp[@]}")
 expect 'kind: Route' 3
+expect 'name: split-brain-ocp-pull-secret' 3
 expect 'storageClassName: "lvms-vg1"' 1
 expect 'kind: Ingress' 0
 expect 'kind: ServersTransport' 0
@@ -86,6 +87,7 @@ expect 'secretKeyRef' 0
 # --- k3s -------------------------------------------------------------------
 out=$(render "${k3s[@]}")
 expect 'kind: Route' 0
+expect 'name: split-brain-k3s-pull-secret' 3
 expect '^kind: Ingress' 1
 expect 'kind: ServersTransport' 3
 expect 'service.serverstransport: split-brain-split-brain-api@kubernetescrd' 1
