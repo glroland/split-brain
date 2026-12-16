@@ -574,5 +574,5 @@ Each step ends with something deployed to dev/test and tested. Requirement numbe
 | 5 | History, restore, change list, permanent removal, backups | F11, F45, F52, F86, F87, D8 |
 | 6 | Web app, with folder tree, markdown upload and rename | F51, F66, F67 |
 | 7 | Other document types: text, YAML, JSON, CSV, images, PDF and any file, in the API and the web app | F27 |
-| 8 | MCP server as its own module: stateless, passing the caller's token to the API, with the tools above, the secret warning, updates since a bookmark and an outline (container image and chart entry still to do) | F10, F37, F41, F48, F50, F54, F68 (files), F80, D6 |
+| 8 | MCP server as its own module: stateless, passing the caller's token to the API, with the tools above, the secret warning, updates since a bookmark and an outline, plus its container image and chart entry | F10, F37, F41, F48, F50, F54, F68 (files), F80, D6 |
 | 9 | Chat in the web app: model settings, per-domain switch, read-only local tools, streamed answers, chat window (no container or chart work yet) | F90 |
