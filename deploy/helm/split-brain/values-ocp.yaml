@@ -4,7 +4,7 @@
 
 image:
   registry: registry.home.glroland.com
-  tag: "6"
+  tag: "8"
   # Made by deploy/create-secrets.sh ocp.
   pullSecrets:
     - name: split-brain-ocp-pull-secret
