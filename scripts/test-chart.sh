@@ -23,7 +23,7 @@ helm lint --strict "$chart" -f "$chart/values-k3s.yaml"
 out=$(render "${ocp[@]}")
 expect 'kind: Route' 3
 expect 'name: split-brain-ocp-pull-secret' 3
-expect 'storageClassName: "lvms-vg1"' 1
+expect 'storageClassName: "lvms-vg-ai"' 1
 expect 'kind: Ingress' 0
 expect 'kind: ServersTransport' 0
 expect 'termination: reencrypt' 3

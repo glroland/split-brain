@@ -15,9 +15,10 @@ route:
 
 api:
   persistence:
-    # Block storage on the node (LVM). The cluster's default classes are NFS,
-    # which SQLite is not safe on. A volume cannot change class once made.
-    storageClass: lvms-vg1
+    # Block storage on a worker node (LVM). The cluster's default classes are NFS,
+    # which SQLite is not safe on, and lvms-vg1 exists only on the control-plane
+    # node, where the API cannot run. A volume cannot change class once made.
+    storageClass: lvms-vg-ai
 
 # The same Keycloak, realm and clients as production.
 keycloak:
