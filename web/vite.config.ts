@@ -34,6 +34,9 @@ function devConfig(): Plugin {
 }
 
 export default defineConfig({
+  // Built files name each other relatively, so one image works under any path
+  // prefix. The web container writes the prefix into index.html.
+  base: "./",
   plugins: [react(), devConfig()],
   server: {
     host: "localhost",

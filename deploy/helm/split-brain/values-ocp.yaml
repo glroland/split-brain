@@ -1,0 +1,34 @@
+# OpenShift: development and test. Used by deploy/argo-app.yaml and
+# `make deploy-ocp`. OpenShift assigns the user IDs (the restricted-v2 policy)
+# and issues the service certificates.
+
+image:
+  registry: registry.home.glroland.com
+  tag: "6"
+
+route:
+  enabled: true
+  hostSuffix: "-split-brain.apps.ocp.home.glroland.com"
+
+api:
+  persistence:
+    # Block storage on the node (LVM). The cluster's default classes are NFS,
+    # which SQLite is not safe on. A volume cannot change class once made.
+    storageClass: lvms-vg1
+
+# The same Keycloak, realm and clients as production.
+keycloak:
+  url: https://evolved.home.glroland.com/sso
+  realm: glroland.com
+
+chat:
+  baseUrl: "https://maas.apps.ocp.home.glroland.com/v1"
+  model: "gemma-4"
+  apiKeySecret:
+    name: split-brain-secrets
+
+networkPolicy:
+  from:
+    - namespaceSelector:
+        matchLabels:
+          policy-group.network.openshift.io/ingress: ""

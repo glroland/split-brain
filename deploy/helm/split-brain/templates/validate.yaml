@@ -1,0 +1,3 @@
+{{- if eq .Values.route.enabled .Values.ingress.enabled }}
+{{- fail "enable exactly one of route and ingress: use values-ocp.yaml or values-k3s.yaml" }}
+{{- end }}

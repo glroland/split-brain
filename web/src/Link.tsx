@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { address } from "./base";
 import { navigate } from "./router";
 
 /** An in-app link that does not reload the page. */
@@ -18,7 +19,7 @@ export function Link({
 }) {
   return (
     <a
-      href={to}
+      href={address(to)}
       className={className}
       aria-label={label}
       title={label}

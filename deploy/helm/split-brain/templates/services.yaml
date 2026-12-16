@@ -7,7 +7,12 @@ metadata:
   name: {{ include "split-brain.fullname" $ }}-{{ $component }}
   labels:
     {{- include "split-brain.labels" $ctx | nindent 4 }}
-  {{- if not (index $.Values.tls $component).existingSecret }}
+  {{- if $.Values.ingress.enabled }}
+  annotations:
+    # Traefik calls the pod over HTTPS and checks its certificate.
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: {{ $.Release.Namespace }}-{{ include "split-brain.fullname" $ }}-{{ $component }}@kubernetescrd
+  {{- else if not (or $.Values.tls.caSecret (index $.Values.tls $component).existingSecret) }}
   annotations:
     service.beta.openshift.io/serving-cert-secret-name: {{ include "split-brain.tlsSecret" $ctx }}
   {{- end }}

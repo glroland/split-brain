@@ -1,0 +1,56 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullname := include "split-brain.fullname" . }}
+{{- $host := required "ingress.host must be set" .Values.ingress.host }}
+{{- $ca := required "tls.caSecret must be set with ingress.enabled" .Values.tls.caSecret }}
+# One host: the API and MCP server under their own paths, the web app for the rest.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "split-brain.labels" (dict "root" $ "component" "web") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      {{- with .Values.ingress.tlsSecretName }}
+      secretName: {{ . | quote }}
+      {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: {{ $fullname }}-api, port: { name: https } }
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service: { name: {{ $fullname }}-mcp, port: { name: https } }
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: {{ $fullname }}-web, port: { name: https } }
+{{- range $component := list "api" "web" "mcp" }}
+---
+# How Traefik checks this service's certificate.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: {{ $fullname }}-{{ $component }}
+  labels:
+    {{- include "split-brain.labels" (dict "root" $ "component" $component) | nindent 4 }}
+spec:
+  serverName: {{ $fullname }}-{{ $component }}.{{ $.Release.Namespace }}.svc
+  rootCAsSecrets:
+    - {{ $ca }}
+{{- end }}
+{{- end }}

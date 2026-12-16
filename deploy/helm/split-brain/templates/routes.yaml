@@ -1,3 +1,4 @@
+{{- if .Values.route.enabled }}
 {{- range $component := list "api" "web" "mcp" }}
 {{- $tls := index $.Values.tls $component }}
 {{- if and $tls.existingSecret (not $tls.destinationCACertificate) }}
@@ -24,4 +25,5 @@ spec:
     destinationCACertificate: |
       {{- . | nindent 6 }}
     {{- end }}
+{{- end }}
 {{- end }}

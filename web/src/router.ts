@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { address, appPath } from "./base";
+
 /** A small history-API router: the screens are few, so no package. */
 export interface Location {
   path: string;
@@ -7,12 +9,12 @@ export interface Location {
 }
 
 function current(): Location {
-  return { path: location.pathname, search: new URLSearchParams(location.search) };
+  return { path: appPath(location.pathname), search: new URLSearchParams(location.search) };
 }
 
 export function navigate(to: string, replace = false) {
-  if (replace) history.replaceState(null, "", to);
-  else history.pushState(null, "", to);
+  if (replace) history.replaceState(null, "", address(to));
+  else history.pushState(null, "", address(to));
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

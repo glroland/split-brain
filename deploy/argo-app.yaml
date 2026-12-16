@@ -1,0 +1,34 @@
+# Argo CD Application for the OpenShift (dev/test) deployment. Apply it to the
+# cluster that runs OpenShift GitOps:
+#
+#   oc apply -f deploy/argo-app.yaml
+#
+# It follows main and applies every change by itself. Production on k3s is not
+# managed by Argo CD: it is deployed on purpose, with deploy/deploy-k3s.sh.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: split-brain
+  namespace: openshift-gitops
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/glroland/split-brain.git
+    targetRevision: main
+    path: deploy/helm/split-brain
+    helm:
+      releaseName: split-brain
+      valueFiles:
+        - values-ocp.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: split-brain
+  syncPolicy:
+    # The data volume is marked so that pruning and deleting leave it alone.
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

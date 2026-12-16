@@ -2,7 +2,7 @@
 REGISTRY  = registry.example.com
 # The organisation or project in the registry that holds the images.
 PROJECT   = split-brain
-# The OpenShift project that `make deploy` installs into.
+# The OpenShift project that `make deploy-ocp` installs into.
 NAMESPACE = split-brain
 # Container tool.
 ENGINE    = podman

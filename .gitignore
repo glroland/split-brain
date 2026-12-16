@@ -1,6 +1,5 @@
 # Local settings and secrets
 /config.mk
-/deploy/values.local.yaml
 /.dev/
 .env
 *.pem

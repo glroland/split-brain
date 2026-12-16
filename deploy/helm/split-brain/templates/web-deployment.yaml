@@ -21,7 +21,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        {{- include "split-brain.podSecurityContext" . | nindent 8 }}
+        {{- include "split-brain.podSecurityContext" $ctx | nindent 8 }}
       containers:
         - name: web
           image: {{ include "split-brain.image" $ctx | quote }}
@@ -38,9 +38,14 @@ spec:
               value: {{ .Values.keycloak.realm | quote }}
             - name: SPLIT_BRAIN_WEB_CLIENT_ID
               value: {{ .Values.keycloak.webClientId | quote }}
+            {{- if .Values.route.enabled }}
             # The API has a host of its own, so the browser calls it across origins.
             - name: SPLIT_BRAIN_API_URL
               value: https://{{ include "split-brain.host" (dict "root" $ "component" "api") }}
+            {{- else if .Values.ingress.basePath }}
+            - name: SPLIT_BRAIN_BASE_PATH
+              value: {{ .Values.ingress.basePath | quote }}
+            {{- end }}
           readinessProbe:
             httpGet: { path: /healthz, port: https, scheme: HTTPS }
           livenessProbe:

@@ -8,6 +8,8 @@ metadata:
   annotations:
     # Uninstalling the chart must not delete your documents.
     helm.sh/resource-policy: keep
+    # Nor may Argo CD, when it prunes or the Application is deleted.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   accessModes: [ReadWriteOnce]
   {{- with .Values.api.persistence.storageClass }}

@@ -1,0 +1,53 @@
+# k3s: production, on the "evolved" cluster. Used by deploy/deploy-k3s.sh.
+# Run deploy/create-secrets.sh first: it makes the certificates.
+#
+# Its edge nginx serves https://evolved.home.glroland.com/split-brain/ by
+# sending Host split-brain.evolved.home.glroland.com to Traefik, with the
+# prefix stripped, so no DNS name or nginx change is needed.
+
+# Promote a build here once it has run on OpenShift. Serving under a path
+# prefix needs a web image built with that support.
+image:
+  registry: registry.home.glroland.com
+  tag: "6"
+
+ingress:
+  enabled: true
+  host: split-brain.evolved.home.glroland.com
+  basePath: /split-brain
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure   # HTTPS only
+    traefik.ingress.kubernetes.io/router.tls: "true"
+
+keycloak:
+  url: https://evolved.home.glroland.com/sso
+  realm: glroland.com
+
+chat:
+  baseUrl: "https://evolved.home.glroland.com/ai/v1"
+  model: "gemma-4"
+  apiKeySecret:
+    name: split-brain-secrets
+
+api:
+  persistence:
+    # k3s's local-path storage: on the node's disk, and deleted with the claim.
+    storageClass: local-path
+
+tls:
+  caSecret: split-brain-ca
+
+# The images' own user IDs. There is no platform policy to assign them here.
+securityContext:
+  api: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
+  web: { runAsUser: 101, runAsGroup: 101, fsGroup: 101 }
+  mcp: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
+
+networkPolicy:
+  from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: traefik

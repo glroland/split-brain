@@ -1,6 +1,7 @@
 {{- $ctx := dict "root" $ "component" "mcp" }}
-{{- $host := include "split-brain.host" $ctx }}
+{{- $host := include "split-brain.mcpHost" . }}
 {{- $apiTls := .Values.tls.api }}
+{{- if not .Values.tls.caSecret }}
 # What the MCP server trusts when it calls the API inside the cluster: the
 # service CA that OpenShift injects here, or the CA of your own API certificate.
 apiVersion: v1
@@ -19,6 +20,7 @@ data:
     {{- required "tls.api.destinationCACertificate must be set with tls.api.existingSecret" $apiTls.destinationCACertificate | nindent 4 }}
 {{- end }}
 ---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -41,7 +43,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        {{- include "split-brain.podSecurityContext" . | nindent 8 }}
+        {{- include "split-brain.podSecurityContext" $ctx | nindent 8 }}
       containers:
         - name: mcp
           image: {{ include "split-brain.image" $ctx | quote }}
@@ -63,7 +65,7 @@ spec:
               value: https://{{ include "split-brain.fullname" . }}-api.{{ .Release.Namespace }}.svc:8443
             - name: SPLIT_BRAIN_MCP_API_CA_FILE
               value: /etc/split-brain/api-ca/service-ca.crt
-            # The MCP route's host name, which is what clients put in Host.
+            # The public host name, which is what arrives in Host.
             - name: SPLIT_BRAIN_MCP_ALLOWED_HOSTS
               value: {{ $host | quote }}
           readinessProbe:
@@ -85,5 +87,12 @@ spec:
           secret:
             secretName: {{ include "split-brain.tlsSecret" $ctx }}
         - name: api-ca
+          {{- if .Values.tls.caSecret }}
+          secret:
+            secretName: {{ .Values.tls.caSecret }}
+            items:
+              - { key: ca.crt, path: service-ca.crt }
+          {{- else }}
           configMap:
             name: {{ include "split-brain.fullname" . }}-mcp-ca
+          {{- end }}

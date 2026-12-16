@@ -12,7 +12,7 @@ The Split Brain backend is written in Rust, with one REST API process as the onl
 | Web app | TypeScript, React and the CodeMirror 6 editor | Visual and raw views now, co-editing bindings later |
 | Chat | An OpenAI-compatible model endpoint, called by the API, with tools that run in the API | Reuses the permission checks and needs no second path to the documents |
 | Sign-in | Your existing Keycloak, using OpenID Connect | Required by the requirements |
-| Deployment | Containers on OpenShift through Helm | Required by the requirements |
+| Deployment | Containers through Helm: OpenShift for development and test, k3s for production | Required by the requirements |
 
 **Why Rust.** The co-editing library [Yrs](https://github.com/y-crdt/y-crdt) is the Rust port of Yjs, and MCP has an [official Rust SDK](https://github.com/modelcontextprotocol/rust-sdk). Go would be quicker to learn and write, but co-editing would likely need a second language.
 
@@ -213,7 +213,7 @@ The commit names the actor as author, with trailers for document ID, change type
 
 Keycloak says who is calling, and the API decides what they may do. The API needs no administrative access to Keycloak.
 
-You set up these in your Keycloak once:
+`deploy/setup-keycloak.sh` sets these up in a realm (no groups are needed):
 
 | Keycloak client | Kind | Used by |
 | --- | --- | --- |
@@ -460,16 +460,26 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 
 ## Target environment
 
-Split Brain runs on your OpenShift cluster and uses your existing Keycloak.
+Split Brain runs on two clusters and uses your existing Keycloak: OpenShift for development and test, and k3s for production. Both use the same Keycloak realm and clients, so a token issued for one is accepted by the other, and users, roles on the system admin client and agents are shared (each cluster keeps its own domains and domain roles).
 
 | Item | Setting |
 | --- | --- |
-| Cluster | OpenShift on amd64 (x86) nodes |
+| Clusters | OpenShift (dev/test) and k3s (production), on amd64 (x86) nodes |
 | Container registry | Quay at `registry.example.com` (placeholder), configurable |
 | Keycloak | Red Hat build 26.6.9 (`26.6.9.redhat-00002`), with a configurable realm |
 | Backups | A configurable NFS or SMB file share |
 
-- **Security restrictions:** images run as a non-root user with an arbitrary ID and listen on unprivileged ports, so the default OpenShift policy applies. The API and MCP images carry the system's CA bundle, copied from the build stage, because their HTTP client refuses to start without one.
+- **Security restrictions:** images run as a non-root user and listen on unprivileged ports. Every pod has a read-only root file system, no capabilities, no privilege escalation, the default seccomp profile and no service account token. The two clusters differ, and the chart covers the difference:
+
+  | | OpenShift | k3s |
+  | --- | --- | --- |
+  | Pod rules | Enforced by the default policy (`restricted-v2`) | Nothing by default, so the deploy script sets the namespace to the `restricted` Pod Security Standard |
+  | User and group | Assigned by OpenShift | Set by the chart to the images' own IDs, with `fsGroup` for the volumes |
+  | Network | NetworkPolicy: only the router reaches the services, and the MCP server the API | The same, naming Traefik |
+  | Service certificates | Issued and replaced by OpenShift | A private CA made by `deploy/create-secrets.sh`, two years, renewed by running it again |
+  | Who checks them | The router (re-encrypt Routes) | Traefik (a `ServersTransport` for each service) |
+
+  The API and MCP images carry the system's CA bundle, copied from the build stage, because their HTTP client refuses to start without one.
 - **Live data:** domain directories are local to the system, on a block storage volume attached to the API. Only backups go to the remote file share.
 - **Backup share:** the chart takes the server, path and credentials as values and mounts the share as a volume. A cluster administrator may need to create it, and SMB needs the SMB CSI driver installed.
 - **Certificates:** if Keycloak uses a private certificate authority, the chart takes it as `keycloak.caCertificate` (PEM text) or `keycloak.caConfigMap` (the name of an existing ConfigMap, for OpenShift's trusted CA injection). The chart mounts it and the API reads it through `SPLIT_BRAIN_KEYCLOAK_CA_FILE`. The registry's certificate is cluster configuration, not a chart value.
@@ -496,8 +506,11 @@ The chart deploys:
 - **API:** one instance with a persistent volume for the domain root.
 - **Web:** a small static web server.
 - **MCP server:** stateless, so `mcp.replicas` may be more than one. It calls the API through its in-cluster service over HTTPS (`https://<release>-api.<namespace>.svc:8443`) and trusts the certificate through a ConfigMap: OpenShift's service CA, injected into it, or, with your own API certificate, `tls.api.destinationCACertificate`. `SPLIT_BRAIN_MCP_ALLOWED_HOSTS` is the route's host name.
-- **Routes:** HTTPS only. The web app, API and MCP server each have their own host name, made from the release name and a host suffix the user supplies (`route.hostSuffix`) and the chart appends as written, so it carries its own separator: `<release>-web<suffix>`, `<release>-api<suffix>` and `<release>-mcp<suffix>` (`.apps.example.com`, or `-prod.apps.example.com`). The browser therefore calls the API cross-origin. The API answers cross-origin calls only from the web app's origin (`SPLIT_BRAIN_ALLOWED_ORIGINS`, set by the chart): preflights are answered before sign-in, `ETag` is exposed, and credentials are not allowed, since calls carry a bearer token and no cookies. With the setting empty the API adds nothing. The Keycloak web client must list the web host in its redirect URIs and web origins. Routes re-encrypt, so traffic to each service is also HTTPS, using certificates that OpenShift or you supply. By default the services use OpenShift's service certificates; Split Brain issues none.
-- **Argo CD:** `deploy/argocd-application.yaml` is an Argo CD Application that deploys the chart from `main`. Sync is manual. Argo CD cannot read `deploy/values.local.yaml`, so the host suffix, Keycloak address and other settings go in the Application's `valuesObject`, shown as placeholders in the committed file.
+- **Routes (OpenShift):** HTTPS only. The web app, API and MCP server each have their own host name, made from the release name and a host suffix the user supplies (`route.hostSuffix`) and the chart appends as written, so it carries its own separator: `<release>-web<suffix>`, `<release>-api<suffix>` and `<release>-mcp<suffix>` (`.apps.example.com`, or `-prod.apps.example.com`). The browser therefore calls the API cross-origin. The API answers cross-origin calls only from the web app's origin (`SPLIT_BRAIN_ALLOWED_ORIGINS`, set by the chart): preflights are answered before sign-in, `ETag` is exposed, and credentials are not allowed, since calls carry a bearer token and no cookies. With the setting empty the API adds nothing. The Keycloak web client must list the web host in its redirect URIs and web origins. Routes re-encrypt, so traffic to each service is also HTTPS, using certificates that OpenShift or you supply. By default the services use OpenShift's service certificates; Split Brain issues none.
+- **Ingress (k3s):** one host, with `/api` to the API, `/mcp` to the MCP server and everything else to the web app, so the browser makes no cross-origin calls and the API allows no other origin. The cluster's edge proxy serves it under a path (`/split-brain/`) and strips the prefix. `ingress.basePath` tells the web app that prefix (`SPLIT_BRAIN_BASE_PATH`): the container writes it into `index.html` at startup, and the app adds it to addresses, sign-in and API calls, so one image serves either cluster. The Keycloak web client must list `https://<public host>/split-brain/` as a redirect URI. The chat's streamed answer carries `X-Accel-Buffering: no`, so the proxy passes it on as it arrives.
+- **Values:** `values.yaml` holds what both clusters share; `values-ocp.yaml` and `values-k3s.yaml` hold each cluster's host names and settings, and are committed. Credentials are only ever in cluster Secrets.
+- **Argo CD (dev/test):** `deploy/argo-app.yaml` deploys the chart from `main` with `values-ocp.yaml`, syncing by itself with pruning. The data volume is marked so that pruning or deleting the Application leaves it.
+- **Production:** `deploy/deploy-k3s.sh` runs Helm with `values-k3s.yaml`. Nothing reaches production until someone runs it, with the image tag written there.
 - **Settings:** the Keycloak address, realm and client names as chart values, and secrets from existing Kubernetes secrets. The chat is set with `chat.baseUrl` and `chat.model` (both, or neither), and its key, if the model needs one, from the Secret named in `chat.apiKeySecret`.
 
 **Backups** run on a schedule inside the API and are the only data sent off the system.
@@ -546,11 +559,11 @@ Tests come in two parts:
 
 **Images** are always built for `linux/amd64`, including on a Mac with Apple silicon.
 
-**Jenkins:** `deploy/Jenkinsfile` builds the three images with the module Makefiles (using Docker) and pushes them to the registry as `<version>` and `<version>-<build number>`. The registry host and project are job parameters and the registry login is a Jenkins credential with the ID `split-brain-registry`, so nothing environment-specific is committed. It does not run the tests.
+**Jenkins:** `deploy/Jenkinsfile` builds the three images with the module Makefiles (using Docker) and pushes them to the registry tagged with the build number. The registry host is a Jenkins environment variable and the registry login is a Jenkins credential with the ID `quay`. It does not run the tests.
 
 ## Build order
 
-Each step ends with something deployed and tested. Requirement numbers refer to the [requirements](requirements.md).
+Each step ends with something deployed to dev/test and tested. Requirement numbers refer to the [requirements](requirements.md).
 
 | Step | Builds | Requirements |
 | --- | --- | --- |

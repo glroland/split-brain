@@ -33,11 +33,26 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
 {{ (index .root.Values.tls .component).existingSecret | default (printf "%s-%s-tls" (include "split-brain.fullname" .root) .component) }}
 {{- end -}}
 
-{{/* No runAsUser: OpenShift assigns the user ID. */}}
+{{/*
+The web app's address as a browser's Origin names it, and the MCP server's
+accepted Host, depend on how the cluster exposes the services.
+*/}}
+{{- define "split-brain.mcpHost" -}}
+{{- if .Values.ingress.enabled -}}
+{{ .Values.ingress.host }}
+{{- else -}}
+{{ include "split-brain.host" (dict "root" . "component" "mcp") }}
+{{- end -}}
+{{- end -}}
+
+{{/* No user ID unless the values give one: OpenShift assigns it. Call with (dict "root" $ "component" "api"). */}}
 {{- define "split-brain.podSecurityContext" -}}
 runAsNonRoot: true
 seccompProfile:
   type: RuntimeDefault
+{{- with (index .root.Values.securityContext .component) }}
+{{ toYaml . }}
+{{- end }}
 {{- end -}}
 
 {{- define "split-brain.containerSecurityContext" -}}

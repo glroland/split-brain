@@ -71,17 +71,53 @@ make test-keycloak # sign-in checks against a real Keycloak container
 make test-images   # build the amd64 images and run them as OpenShift would
 ```
 
-## Deploy to OpenShift
+## Deploy
 
-1. Copy `config.mk.example` to `config.mk` and set your registry, project and
-   namespace.
-2. Copy `deploy/values.local.yaml.example` to `deploy/values.local.yaml` and set
-   the host name.
-3. Sign in with `podman login <registry>` and `oc login`.
-4. `make images push`, then `make deploy`.
+| | Development and test | Production |
+| --- | --- | --- |
+| Cluster | OpenShift | k3s |
+| Settings | `deploy/helm/split-brain/values-ocp.yaml` | `deploy/helm/split-brain/values-k3s.yaml` |
+| Deployed by | Argo CD, from `main` | `deploy/deploy-k3s.sh`, when you run it |
+| Addresses | A Route for each of web, API and MCP | One host under `/split-brain/`, with `/api` and `/mcp` |
+| Certificates inside the cluster | OpenShift's service certificates | A private CA from `deploy/create-secrets.sh` |
+
+The values files hold host names and settings, never credentials. To build
+images, copy `config.mk.example` to `config.mk`, set your registry, sign in to
+it and run `make images push`, or use `deploy/Jenkinsfile`.
+
+### OpenShift
+
+```sh
+deploy/create-secrets.sh ocp          # the chat model's key
+oc apply -f deploy/argo-app.yaml      # Argo CD then follows main
+```
+
+To release a build there, set `image.tag` in `values-ocp.yaml` and commit.
+Without Argo CD, use `make deploy-ocp`.
+
+### k3s (production)
+
+Needs `kubectl`, `helm` and the `oidc-login` plugin (kubelogin).
+
+```sh
+deploy/create-secrets.sh k3s          # certificates and the chat model's key
+deploy/deploy-k3s.sh
+```
+
+To promote a build, set `image.tag` in `values-k3s.yaml` to one that has run on
+OpenShift. Run `create-secrets.sh k3s` again before the certificates expire
+(two years); it renews them when less than 30 days are left.
+
+Both clusters use one Keycloak realm and the same clients. Run
+`deploy/setup-keycloak.sh ocp` and then `deploy/setup-keycloak.sh k3s`: each
+adds its web address. It makes the clients in the [design](docs/design.md) and
+can give a user the system admin role. Sharing them means a token issued for
+dev/test is also accepted by production.
+
+`deploy/sso-logout.sh` signs everyone out of a realm.
 
 If the registry needs credentials to pull, create a pull secret in the
-namespace and name it under `image.pullSecrets` in your values file.
+namespace and name it under `image.pullSecrets` in the values file.
 
 `make release` runs every test, pushes the images, packages the chart into
 `dist/` and creates a local git tag for the version in `VERSION`.

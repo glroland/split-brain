@@ -24,7 +24,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        {{- include "split-brain.podSecurityContext" . | nindent 8 }}
+        {{- include "split-brain.podSecurityContext" $ctx | nindent 8 }}
       containers:
         - name: api
           image: {{ include "split-brain.image" $ctx | quote }}
@@ -49,9 +49,12 @@ spec:
               value: {{ .Values.keycloak.apiClientId | quote }}
             - name: SPLIT_BRAIN_WEB_CLIENT_ID
               value: {{ .Values.keycloak.webClientId | quote }}
+            {{- if .Values.route.enabled }}
             # Only the web app's own host may call the API from a browser.
+            # Behind an Ingress they share a host, so no other origin is allowed.
             - name: SPLIT_BRAIN_ALLOWED_ORIGINS
               value: https://{{ include "split-brain.host" (dict "root" $ "component" "web") }}
+            {{- end }}
             {{- if .Values.chat.baseUrl }}
             - name: SPLIT_BRAIN_CHAT_BASE_URL
               value: {{ .Values.chat.baseUrl | quote }}
@@ -64,6 +67,8 @@ spec:
                 secretKeyRef:
                   name: {{ .name | quote }}
                   key: {{ .key | default "apiKey" | quote }}
+                  # A model that needs no key has no Secret.
+                  optional: true
             {{- end }}
             {{- end }}
             {{- end }}

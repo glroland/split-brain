@@ -1,24 +1,44 @@
-# Copy what you need to change into deploy/values.local.yaml (not committed).
+# Settings common to every cluster. Each cluster adds one file on top:
+#   values-ocp.yaml   OpenShift, development and test (deploy/argo-app.yaml)
+#   values-k3s.yaml   k3s, production (deploy/deploy-k3s.sh)
+# This repository is public: host names may go in those files, but never a
+# password, key or other credential. Those come from Secrets in the cluster.
 
 image:
-  registry: registry.home.glroland.com
+  registry: registry.example.com
   repository: split-brain
   # Empty means the chart's appVersion.
-  tag: "6"
+  tag: ""
   pullPolicy: IfNotPresent
   # Names of existing pull secrets, as [{name: ...}].
   pullSecrets: []
 
+# How clients reach the services. Turn on exactly one of route and ingress.
+
+# OpenShift Routes: one host per component.
 route:
-  # Required. Each component's host is <release>-<component> followed by this
-  # suffix exactly as written, so it starts with the separator: ".apps.example.com"
+  enabled: false
+  # Each component's host is <release>-<component> followed by this suffix
+  # exactly as written, so it starts with the separator: ".apps.example.com"
   # gives split-brain-web.apps.example.com, and "-prod.apps.example.com" gives
   # split-brain-web-prod.apps.example.com. The router's own certificate is presented.
-  hostSuffix: "-split-brain.apps.ocp.home.glroland.com"
+  hostSuffix: ""
 
-# Used from step 2 (sign-in) on.
+# Traefik Ingress (k3s): one host, with /api and /mcp beside the web app.
+ingress:
+  enabled: false
+  className: traefik
+  # The Host header Traefik receives.
+  host: ""
+  # The path a proxy in front serves the app under and strips before Traefik,
+  # such as /split-brain. Empty means the root of the host.
+  basePath: ""
+  annotations: {}
+  # A kubernetes.io/tls secret for the host; empty means Traefik's own certificate.
+  tlsSecretName: ""
+
 keycloak:
-  url: https://sso.apps.ocp.home.glroland.com
+  url: https://keycloak.example.com
   realm: split-brain
   apiClientId: split-brain-api
   webClientId: split-brain-web
@@ -28,7 +48,7 @@ api:
     # Set existingClaim to use a volume you created yourself.
     existingClaim: ""
     size: 5Gi
-    # Empty means the cluster's default. Must be block storage.
+    # Empty means the cluster's default. Must be block or local storage, not NFS.
     storageClass: ""
   resources:
     requests: { cpu: 50m, memory: 64Mi }
@@ -42,14 +62,14 @@ mcp:
     limits: { memory: 128Mi }
 
 # The chat in the web app. It is not offered until both baseUrl and model are
-# set. The API key, if the model needs one, comes from an existing Secret:
-# never put it in these values.
+# set. The API key, if the model needs one, comes from an existing Secret
+# (deploy/create-secrets.sh): never put it in these values.
 chat:
   # An OpenAI-compatible endpoint, such as https://models.example.com/v1.
-  baseUrl: "https://maas.apps.ocp.home.glroland.com/v1"
-  model: "gemma-4"
+  baseUrl: ""
+  model: ""
   apiKeySecret:
-    name: "split-brain-secrets"
+    name: ""
     key: apiKey
 
 web:
@@ -58,11 +78,16 @@ web:
     requests: { cpu: 10m, memory: 32Mi }
     limits: { memory: 128Mi }
 
-# By default OpenShift issues the certificate for each service. To supply your
-# own, name a kubernetes.io/tls secret and give the CA certificate (PEM) that
-# the router needs to trust it. The certificate must be valid for
+# Where each service's certificate comes from. Traffic inside the cluster is
+# HTTPS everywhere, so every service needs one, valid for
 # <service>.<namespace>.svc.
 tls:
+  # Set to the name of a Secret holding ca.crt when all three certificates,
+  # in Secrets named <release>-<component>-tls, are signed by your own CA.
+  # deploy/create-secrets.sh makes them for k3s. Empty means OpenShift issues them.
+  caSecret: ""
+  # On OpenShift only, one service at a time may use its own certificate
+  # instead: name a kubernetes.io/tls secret and give the CA certificate (PEM).
   api:
     existingSecret: ""
     destinationCACertificate: ""
@@ -72,3 +97,16 @@ tls:
   mcp:
     existingSecret: ""
     destinationCACertificate: ""
+
+# The user and group each pod runs as. Leave empty on OpenShift, which assigns
+# them; a cluster without that needs them so the pods can read their volumes.
+securityContext:
+  api: {}
+  web: {}
+  mcp: {}
+
+# Only the ingress controller reaches the services, and only the MCP server
+# calls the API from inside. `from` says where the controller runs.
+networkPolicy:
+  enabled: true
+  from: []

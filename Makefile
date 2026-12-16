@@ -5,7 +5,6 @@ ENGINE   ?= podman
 REGISTRY ?= registry.example.com
 PROJECT  ?= split-brain
 CHART    := deploy/helm/split-brain
-VALUES   := deploy/values.local.yaml
 MODULES  := api web mcp
 # The modules that ship as container images.
 IMAGE_MODULES := api web mcp
@@ -14,7 +13,7 @@ WEB_PORT ?= 5173
 MCP_PORT ?= 8445
 export ENGINE API_PORT WEB_PORT MCP_PORT
 
-.PHONY: help install build test lint images push test-images test-keycloak chart-test package release deploy dev run-api run-web run-mcp run-keycloak clean check-registry
+.PHONY: help install build test lint images push test-images test-keycloak chart-test package release deploy-ocp deploy-k3s dev run-api run-web run-mcp run-keycloak clean check-registry
 
 help:
 	@echo "make install      check the tools and fetch the dependencies for building and testing"
@@ -30,7 +29,8 @@ help:
 	@echo "make test-images  run the images as OpenShift would and check them"
 	@echo "make package      package the Helm chart into dist/"
 	@echo "make release      test, push images, package the chart and tag v$(VERSION)"
-	@echo "make deploy       install or upgrade on OpenShift"
+	@echo "make deploy-ocp   install or upgrade on OpenShift (dev/test), without Argo CD"
+	@echo "make deploy-k3s   install or upgrade on k3s (production)"
 
 # Installs nothing on the system: it reports missing tools and fetches the
 # project's own dependencies (Cargo crates and npm packages).
@@ -80,11 +80,15 @@ release: check-registry
 	$(MAKE) push package
 	git tag -a v$(VERSION) -m "Split Brain $(VERSION)"
 
-deploy: check-registry
+# The image tag comes from the values file unless IMAGE_TAG is given. With the
+# Argo CD Application applied, it undoes what this sets; use one or the other.
+deploy-ocp:
 	@test -n "$(NAMESPACE)" || { echo "Set NAMESPACE in config.mk"; exit 1; }
-	@test -f $(VALUES) || { echo "Create $(VALUES) from $(VALUES).example"; exit 1; }
-	helm upgrade --install split-brain $(CHART) --namespace $(NAMESPACE) -f $(VALUES) \
-		--set image.registry=$(REGISTRY) --set image.repository=$(PROJECT) --set-string image.tag=$(VERSION)
+	helm upgrade --install split-brain $(CHART) --namespace $(NAMESPACE) \
+		-f $(CHART)/values-ocp.yaml $(if $(IMAGE_TAG),--set-string image.tag=$(IMAGE_TAG))
+
+deploy-k3s:
+	deploy/deploy-k3s.sh
 
 dev:
 	scripts/dev.sh

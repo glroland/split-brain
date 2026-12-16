@@ -1,4 +1,5 @@
 import { InMemoryWebStorage, UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { address } from "./base";
 import type { Config } from "./config";
 
 /** What the rest of the app needs from sign-in. */
@@ -19,8 +20,8 @@ export function createAuth(config: Config): Auth {
   const manager = new UserManager({
     authority: `${config.keycloakUrl}/realms/${config.realm}`,
     client_id: config.clientId,
-    redirect_uri: `${location.origin}/`,
-    post_logout_redirect_uri: `${location.origin}/`,
+    redirect_uri: `${location.origin}${address("/")}`,
+    post_logout_redirect_uri: `${location.origin}${address("/")}`,
     response_type: "code",
     scope: "openid",
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
@@ -40,7 +41,7 @@ export function createAuth(config: Config): Auth {
   const begin = async () => {
       if (returning()) {
         const user = await manager.signinCallback();
-        const returnTo = (user?.state as { returnTo?: string } | undefined)?.returnTo ?? "/";
+        const returnTo = (user?.state as { returnTo?: string } | undefined)?.returnTo ?? address("/");
         history.replaceState(null, "", returnTo);
         return;
       }

@@ -157,6 +157,8 @@ async fn ask(
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/x-ndjson")
         .header(header::CACHE_CONTROL, "no-store")
+        // A proxy such as nginx would otherwise hold the answer back until it ends.
+        .header("x-accel-buffering", "no")
         // Tells a proxy in front not to hold the events back.
         .header("X-Accel-Buffering", "no")
         .body(HttpBody::from_stream(stream))

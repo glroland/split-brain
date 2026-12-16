@@ -236,11 +236,11 @@ Four modules are built in one git repository, each in its own subdirectory.
 | D4 | The web interface, MCP server and iOS apps never touch domain repositories directly |
 | D5 | The code repository is separate from the domain repositories that hold content |
 | D6 | The MCP server is stateless: it keeps no sessions or data, so any instance can serve any request |
-| D7 | Deployment targets OpenShift, with a configurable container registry and Keycloak realm |
+| D7 | Deployment targets OpenShift for development and test and k3s for production, each keeping that cluster's security rules, with a configurable container registry and Keycloak realm |
 | D8 | Domain directories are local to the system; timestamped zip backups, one per domain, go to a configurable NFS or SMB share, encrypted if a key is configured |
 | D9 | The whole system runs on a developer machine, without OpenShift, against a throwaway Keycloak; each service can also be run alone, over plain HTTP if asked for by name |
 | D10 | Container images are built for amd64 |
-| D11 | Certificates are supplied by OpenShift or managed outside Split Brain |
+| D11 | Certificates are supplied by the cluster or managed outside the application; on k3s a deployment script makes them |
 
 The application is called Split Brain. Modules, container images, the Helm chart, Keycloak clients and Keycloak roles are named with the `split-brain` prefix.
 

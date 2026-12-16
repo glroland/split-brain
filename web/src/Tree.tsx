@@ -1,4 +1,5 @@
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { address } from "./base";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { NewFolderDialog } from "./CreateDialogs";
 import { MoveDialog, PropertiesDialog, TrashDocumentDialog, TrashFolderDialog } from "./TreeDialogs";
@@ -330,7 +331,7 @@ export function Tree() {
           </button>
           <a
             className="name"
-            href={`${base}/browse/${encodePath(path)}`}
+            href={address(`${base}/browse/${encodePath(path)}`)}
             tabIndex={-1}
             onClick={(event) => {
               event.preventDefault();
@@ -375,7 +376,7 @@ export function Tree() {
             <>
               <a
                 className="name"
-                href={`${base}/doc/${doc.id}`}
+                href={address(`${base}/doc/${doc.id}`)}
                 tabIndex={-1}
                 title={renamed ? `File: ${file}` : undefined}
                 onClick={(event) => {
@@ -409,7 +410,7 @@ export function Tree() {
           <span className="twist" aria-hidden="true" />
           <a
             className="name"
-            href={`${base}/trash`}
+            href={address(`${base}/trash`)}
             tabIndex={-1}
             onClick={(event) => {
               event.preventDefault();
@@ -472,7 +473,7 @@ export function Tree() {
             </button>
             <a
               className="name"
-              href={`${base}/browse`}
+              href={address(`${base}/browse`)}
               tabIndex={-1}
               onClick={(event) => {
                 event.preventDefault();

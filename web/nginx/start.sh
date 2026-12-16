@@ -6,6 +6,8 @@
 #   SPLIT_BRAIN_KEYCLOAK_REALM  required
 #   SPLIT_BRAIN_WEB_CLIENT_ID   default split-brain-web
 #   SPLIT_BRAIN_API_URL         the API's own address; empty means this host
+#   SPLIT_BRAIN_BASE_PATH       the path a proxy serves the app under, such as
+#                               /split-brain, stripping it before it gets here
 set -eu
 
 tls=/etc/split-brain/tls
@@ -46,7 +48,20 @@ if [ -n "$api_url" ]; then
     connect="$connect $(origin_of "$api_url")"
 fi
 
+base=${SPLIT_BRAIN_BASE_PATH:-}
+base=${base%/}
+case $base in
+'') ;;
+*[!A-Za-z0-9._~/-]* | *//*) die "SPLIT_BRAIN_BASE_PATH must be a plain path, such as /split-brain" ;;
+/*) ;;
+*) die "SPLIT_BRAIN_BASE_PATH must start with /" ;;
+esac
+
 mkdir -p "$out"
+# The page is reached at any depth, so its own files are named from the base.
+sed -e "s|=\"\./|=\"$base/|g" \
+    -e "s|name=\"split-brain-base\" content=\"\"|name=\"split-brain-base\" content=\"$base\"|" \
+    "${SPLIT_BRAIN_WEB_ROOT:-/usr/share/nginx/html}/index.html" >"$out/index.html"
 printf '{"keycloakUrl":"%s","realm":"%s","clientId":"%s","apiUrl":"%s"}\n' \
     "$keycloak_url" "$realm" "$client_id" "$api_url" >"$out/config.json"
 printf '%s\n' "add_header Content-Security-Policy \"default-src 'self'; connect-src $connect; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\" always;" >"$out/csp.conf"

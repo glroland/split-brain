@@ -7,7 +7,9 @@
 // The repository is public, so the real host is not committed.
 //
 // Each image is pushed as api, web and mcp, tagged with the Jenkins build number.
-// Deploy with image.tag set to that number.
+// Deploy by setting image.tag to that number: in values-ocp.yaml for dev/test
+// (Argo CD applies it once committed), then in values-k3s.yaml to promote it to
+// production (deploy/deploy-k3s.sh).
 pipeline
 {
    agent any
