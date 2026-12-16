@@ -29,6 +29,9 @@ expect 'kind: ServersTransport' 0
 expect 'termination: reencrypt' 3
 expect 'insecureEdgeTerminationPolicy: None' 3
 expect 'serving-cert-secret-name' 3
+expect '^kind: ServiceAccount' 1
+expect 'serviceAccountName: split-brain$' 3
+expect 'automountServiceAccountToken: false' 4
 expect 'runAsNonRoot: true' 3
 # OpenShift assigns these.
 expect 'runAsUser' 0
@@ -93,6 +96,9 @@ expect 'kind: ServersTransport' 3
 expect 'service.serverstransport: split-brain-split-brain-api@kubernetescrd' 1
 expect 'serverName: split-brain-api.split-brain.svc' 1
 expect 'openshift' 0
+expect '^kind: ServiceAccount' 1
+expect 'serviceAccountName: split-brain$' 3
+expect 'automountServiceAccountToken: false' 4
 expect 'runAsNonRoot: true' 3
 expect 'runAsUser: 10001' 2
 expect 'runAsUser: 101' 1

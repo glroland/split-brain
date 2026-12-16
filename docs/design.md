@@ -470,7 +470,7 @@ Split Brain runs on two clusters and uses your existing Keycloak: OpenShift for 
 | Keycloak | Red Hat build 26.6.9 (`26.6.9.redhat-00002`), with a configurable realm |
 | Backups | A configurable NFS or SMB file share |
 
-- **Security restrictions:** images run as a non-root user and listen on unprivileged ports. Every pod has a read-only root file system, no capabilities, no privilege escalation, the default seccomp profile and no service account token. The two clusters differ, and the chart covers the difference:
+- **Security restrictions:** images run as a non-root user and listen on unprivileged ports. Every pod has a read-only root file system, no capabilities, no privilege escalation, the default seccomp profile and no service account token. The three run as one ServiceAccount of their own, named after the release, which is bound to no role. The two clusters differ, and the chart covers the difference:
 
   | | OpenShift | k3s |
   | --- | --- | --- |
