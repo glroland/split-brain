@@ -218,6 +218,29 @@ async fn only_a_system_admin_manages_domains() {
 }
 
 #[tokio::test]
+async fn whoever_creates_a_domain_becomes_its_admin() {
+    let api = Api::start("creator").await;
+    let admin = api.realm.system_admin();
+    let id = api.domain("Work").await;
+    let (_, me) = api.get("/me", &admin).await;
+    assert_eq!(me["domains"][0]["id"], id.as_str());
+    assert_eq!(me["domains"][0]["role"], "admin");
+
+    // A role is kept by email, so without a verified one none is given.
+    let mut claims = api.realm.user_claims(WEB, "other", "other@example.com");
+    claims["email_verified"] = json!(false);
+    claims["resource_access"] = json!({ AUDIENCE: { "roles": ["split-brain-system-admin"] } });
+    let unverified = api.realm.sign(&claims);
+    let (status, home) = api
+        .post("/domains", &unverified, json!({ "name": "Home" }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let home = home["id"].as_str().unwrap();
+    let (_, members) = api.get(&format!("/domains/{home}/members"), &admin).await;
+    assert_eq!(members, json!([]));
+}
+
+#[tokio::test]
 async fn domains_get_names_colours_and_their_own_directory() {
     let api = Api::start("create").await;
     let admin = api.realm.system_admin();
@@ -308,7 +331,7 @@ async fn renaming_recolouring_and_archiving() {
         .collect();
     assert_eq!(names, ["Home", "Office"]);
     assert_eq!(all[1]["archived"], true);
-    assert_eq!(all[1]["role"], Value::Null);
+    assert_eq!(all[1]["role"], "admin");
 
     // The name is free again while it is archived, and then blocks restoring.
     let (status, _) = api
@@ -377,7 +400,10 @@ async fn a_role_given_by_email_binds_at_the_first_verified_request() {
     let (_, members) = api.get(&members_path, &admin).await;
     assert_eq!(
         members,
-        json!([{ "email": "ann@example.com", "agent": null, "role": "read", "signed_in": false }])
+        json!([
+            { "email": "ann@example.com", "agent": null, "role": "read", "signed_in": false },
+            { "email": "root@example.com", "agent": null, "role": "admin", "signed_in": true },
+        ])
     );
 
     // An unverified email proves nothing.
@@ -603,6 +629,8 @@ async fn a_system_admin_has_no_content_access_without_a_role() {
     let api = Api::start("no-content").await;
     let id = api.domain("Work").await;
     let admin = api.realm.system_admin();
+    let own = format!("/domains/{id}/members?email=root@example.com");
+    assert_eq!(api.delete(&own, &admin).await.0, StatusCode::NO_CONTENT);
     let (_, all) = api.get("/domains?scope=all", &admin).await;
     assert_eq!(all[0]["role"], Value::Null);
     let (_, me) = api.get("/me", &admin).await;
@@ -727,7 +755,13 @@ async fn disabling_or_removing_an_agent_stops_it_at_once() {
     );
     // Its role stays in the domain, and does nothing until it is registered again.
     let (_, members) = api.get(&format!("/domains/{id}/members"), &admin).await;
-    assert_eq!(members[0]["agent"], "bot");
+    assert!(
+        members
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["agent"] == "bot")
+    );
     api.register_agent("bot").await;
     assert_eq!(
         api.get("/me", &bot).await.1["domains"][0]["role"],
@@ -820,6 +854,7 @@ async fn role_changes_are_audited_without_content() {
             ("role.changed", "x@example.com", "read-write"),
             ("role.granted", "x@example.com", "read"),
             ("role.granted", "boss@example.com", "admin"),
+            ("role.granted", "root@example.com", "admin"),
         ]
     );
     assert_eq!(items[0]["actor"], "user:boss");
@@ -832,7 +867,7 @@ async fn role_changes_are_audited_without_content() {
         .iter()
         .map(|e| e["event"].as_str().unwrap())
         .collect();
-    assert_eq!(central, ["role.changed", "domain.created"]);
+    assert_eq!(central, ["role.changed", "role.changed", "domain.created"]);
     assert!(!system.to_string().contains("boss@example.com"));
 }
 

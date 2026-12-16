@@ -292,9 +292,15 @@ async fn create_domain(
     let colour = body.colour.as_deref().map(clean_colour).transpose()?;
     let id = Uuid::new_v4().to_string();
 
-    // The directory and its database come first, so a domain in the list
-    // always has somewhere to keep its roles.
-    state.domain_db(&id)?;
+    // The directory, its database and the creator's role come first, so a
+    // domain in the list always has its creator as an admin.
+    let granted = match grant_creator(&state, &caller, &id).await {
+        Ok(granted) => granted,
+        Err(err) => {
+            state.discard_domain(&id);
+            return Err(err);
+        }
+    };
     let actor = caller.actor.clone();
     let new_id = id.clone();
     let created = state
@@ -312,6 +318,16 @@ async fn create_domain(
             };
             store::insert_domain(&tx, &domain)?;
             store::audit(&tx, &actor, "domain.created", &domain.id, &domain.name)?;
+            if granted {
+                // As for any role a system admin gives: no person is named.
+                store::audit(
+                    &tx,
+                    &actor,
+                    "role.changed",
+                    &domain.id,
+                    Role::Admin.as_str(),
+                )?;
+            }
             tx.commit()?;
             Ok(domain)
         })
@@ -323,6 +339,28 @@ async fn create_domain(
             Err(err)
         }
     }
+}
+
+/// Makes whoever creates a domain its admin. A role is listed and removed by
+/// email address, so a creator without a verified one is given none. Returns
+/// whether a role was given.
+async fn grant_creator(state: &Shared, caller: &Caller, id: &str) -> Result<bool, ApiError> {
+    let db = state.domain_db(id)?;
+    let Some(email) = caller.email.clone() else {
+        return Ok(false);
+    };
+    let caller = caller.clone();
+    db.call(move |conn| {
+        let tx = conn.transaction()?;
+        let role = Role::Admin;
+        store::set_member(&tx, Who::Email(&email), role)?;
+        // Looking the role up binds it to the creator now.
+        store::role_of(&tx, &caller)?;
+        store::audit(&tx, &caller.actor, "role.granted", &email, role.as_str())?;
+        tx.commit()?;
+        Ok(true)
+    })
+    .await
 }
 
 #[derive(Deserialize)]

@@ -366,6 +366,17 @@ impl Api {
         body["id"].as_str().unwrap().to_string()
     }
 
+    /// Takes away the role the system admin got by creating a domain.
+    pub async fn drop_creator_role(&self, domain: &str) {
+        let (status, body) = self
+            .delete(
+                &format!("/domains/{domain}/members?email=root@example.com"),
+                &self.realm.system_admin(),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
+
     /// Gives a role by email, as the system admin.
     pub async fn grant(&self, domain: &str, email: &str, role: &str) {
         let (status, body) = self

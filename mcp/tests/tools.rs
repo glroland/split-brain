@@ -438,6 +438,18 @@ async fn a_system_admin_without_a_role_sees_no_content_through_mcp() {
         )
         .await;
 
+    // Creating the domain made the admin one of its admins, so give that up.
+    let (status, body) = s
+        .stack
+        .rest(
+            reqwest::Method::DELETE,
+            &format!("/domains/{}/members?email=root@example.com", s.work),
+            &s.stack.realm.system_admin(),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
     let admin = s.stack.client(&s.stack.realm.system_admin()).await;
     let domains = admin.ok("list_domains", json!({})).await;
     assert!(

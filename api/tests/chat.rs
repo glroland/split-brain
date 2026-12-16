@@ -205,6 +205,7 @@ async fn chat_is_off_until_a_domain_admin_turns_it_on() {
             .await;
         assert_eq!(status, FORBIDDEN);
     }
+    s.api.drop_creator_role(&s.domain).await;
     let (status, _) = s
         .api
         .put(

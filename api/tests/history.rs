@@ -614,6 +614,7 @@ async fn the_change_list_is_for_domain_admins_with_date_and_author_filters() {
         assert_eq!(s.api.get(&path, token).await.0, FORBIDDEN, "{who}");
     }
     // A system admin without a role in the domain has no content access.
+    s.api.drop_creator_role(&s.domain).await;
     assert_eq!(
         s.api.get(&path, &s.api.realm.system_admin()).await.0,
         FORBIDDEN

@@ -210,6 +210,7 @@ async fn roles_decide_who_reads_and_writes_documents() {
         s.api.post(&s.docs(), &stranger, new.clone()).await.0,
         NOT_FOUND
     );
+    s.api.drop_creator_role(&s.domain).await;
     let admin = s.api.realm.system_admin();
     assert_eq!(s.api.get(&one, &admin).await.0, FORBIDDEN);
     assert_eq!(s.api.get(&s.docs(), &admin).await.0, FORBIDDEN);

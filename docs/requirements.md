@@ -68,7 +68,7 @@ Domains sit at the root of the system and keep material such as work and persona
 
 | ID | Requirement | Phase |
 | --- | --- | --- |
-| F1 | A system admin creates, renames and archives domains; an archived domain is read-only and left out of search | 1a |
+| F1 | A system admin creates, renames and archives domains, and becomes a domain admin of each one they create; an archived domain is read-only and left out of search | 1a |
 | F2 | Every document and revision belongs to exactly one domain | 1a |
 | F3 | Each user has a role per domain: read, read/write or domain admin | 1a |
 | F4 | Content stays in its domain: by default, links, search, context requests and activity never reach across domains | 1a |
@@ -112,7 +112,7 @@ Access is denied unless a role grants it, and the same rules apply to people, ap
 | Turn AI chat on or off for a domain | No | No | Yes | No |
 | Create, rename and archive domains | No | No | No | Yes |
 
-A system admin has no access to content without also holding a domain role.
+A system admin has no access to content without also holding a domain role. Creating a domain gives them the domain admin role there, which can be removed like any other.
 
 | ID | Requirement | Phase |
 | --- | --- | --- |
@@ -286,7 +286,7 @@ The design rests on these assumptions; correct any that are wrong.
 - Video can wait until phase 3. Photos of handwritten pages can be attached like any photo.
 - The backend is written in Rust.
 - Keycloak's support for MCP sign-in has gaps to check ([Keycloak MCP guide](https://www.keycloak.org/securing-apps/mcp-authz-server)).
-- A system administrator manages domains but sees no content without a role in that domain.
+- A system administrator manages domains but sees no content without a role in that domain. They get one in the domains they create.
 - The first MCP and API clients are apps you write; fitting existing agent products can wait.
 - OneNote notes can be imported through [Microsoft's OneNote API](https://learn.microsoft.com/en-us/graph/onenote-get-content); how well handwriting and large notebooks come across needs a trial.
 - The first system admin is set up in Keycloak at installation.

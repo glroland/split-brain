@@ -632,6 +632,7 @@ async fn search_stays_inside_its_domain_and_its_roles() {
 
     // No role is no domain; a system admin without a role sees nothing.
     let stranger = s.api.realm.user("stranger", "s@example.com");
+    s.api.drop_creator_role(&s.domain).await;
     let admin = s.api.realm.system_admin();
     for url in [
         format!("/domains/{}/search?q=needle", s.domain),
