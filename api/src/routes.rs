@@ -52,6 +52,10 @@ pub fn router(state: Shared) -> Router {
             state.clone(),
             crate::cors::layer,
         ))
+        // Outermost, so that every refusal goes through it.
+        .layer(axum::middleware::from_fn(|request, next| {
+            crate::drain::layer(crate::document_routes::UPLOAD_LIMIT, request, next)
+        }))
         .with_state(state)
 }
 

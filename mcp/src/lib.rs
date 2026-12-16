@@ -12,12 +12,14 @@ use std::sync::Arc;
 
 use axum::{
     Json, Router,
+    body::Body,
     extract::Request,
     http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
+use futures_util::StreamExt;
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
 };
@@ -31,6 +33,21 @@ pub const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(2
 
 /// A file of the most an agent may send, in base64, with room for the rest.
 const MAX_REQUEST_BYTES: usize = 16 * 1024 * 1024;
+
+/// The longest a refused caller may take to finish sending.
+const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Reads and drops a body, up to the size of the largest request accepted.
+async fn discard(body: Body) {
+    let mut data = body.into_data_stream();
+    let mut left = MAX_REQUEST_BYTES;
+    while let Some(Ok(chunk)) = data.next().await {
+        match left.checked_sub(chunk.len()) {
+            Some(rest) => left = rest,
+            None => break,
+        }
+    }
+}
 
 pub fn router(api: Arc<Api>, allowed_hosts: Vec<String>, shutdown: CancellationToken) -> Router {
     let config = StreamableHttpServerConfig::default()
@@ -65,6 +82,9 @@ async fn require_token(request: Request, next: Next) -> Response {
     if has_token {
         return next.run(request).await;
     }
+    // Answering while a proxy is still sending the body would close the
+    // connection on it, and the proxy would answer 502 in place of this.
+    let _ = tokio::time::timeout(DRAIN_TIME, discard(request.into_body())).await;
     let mut response = (
         StatusCode::UNAUTHORIZED,
         [(header::CONTENT_TYPE, "application/problem+json")],

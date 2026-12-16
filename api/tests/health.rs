@@ -171,3 +171,46 @@ async fn a_broken_replacement_keeps_the_old_certificate() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 }
+
+/// Sends a POST in two halves and checks that nothing is answered in between:
+/// the whole body is read before the refusal.
+fn refused_after_the_body(address: std::net::SocketAddr, path: &str) -> String {
+    use std::io::{Read, Write};
+    let half = vec![b'x'; 2 * 1024 * 1024];
+    let mut stream = std::net::TcpStream::connect(address).unwrap();
+    let head = format!(
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n",
+        half.len() * 2
+    );
+    stream.write_all(head.as_bytes()).unwrap();
+    stream.write_all(&half).unwrap();
+    let wait = |time| Some(std::time::Duration::from_millis(time));
+    stream.set_read_timeout(wait(500)).unwrap();
+    let mut answer = [0; 512];
+    assert!(stream.read(&mut answer).is_err(), "answered early");
+    stream.write_all(&half).unwrap();
+    stream.set_read_timeout(wait(10_000)).unwrap();
+    let read = stream.read(&mut answer).unwrap();
+    String::from_utf8_lossy(&answer[..read]).into_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_is_read_before_it_is_refused() {
+    let dir = std::env::temp_dir().join(format!("split-brain-drain-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let realm = common::Realm::start().await;
+    let state = AppState::open(&common::config(&realm, &dir)).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let handle = Handle::new();
+    tokio::spawn(serve_insecure(state, listener, handle.clone()));
+
+    let path = format!("/api/v1/domains/{}/files?path=a.bin", uuid::Uuid::new_v4());
+    let answer = tokio::task::spawn_blocking(move || refused_after_the_body(address, &path))
+        .await
+        .unwrap();
+    assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+
+    handle.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -309,6 +309,7 @@ The MCP server is an agent's interface to the platform. Its tools are tasks an a
 **Stateless.** It uses Streamable HTTP with no sessions and keeps nothing between requests.
 
 - Every request must carry a bearer token; one without gets 401. Whether the token is good is for the API to say, call by call.
+- Both the API and the MCP server read and discard the rest of a request's body before refusing it (up to the largest body they accept, for at most 30 seconds). Otherwise a proxy that is still sending a large body answers 502 and the caller never sees the refusal.
 - The token goes to the API for that request and is stored nowhere (see MCP and tokens above).
 - Any instance can serve any request, so it can run several copies and restart freely.
 - The server never pushes to a client. Agents ask for new changes and notices when they want them.

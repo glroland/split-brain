@@ -10,6 +10,7 @@ pub mod db;
 pub mod docs;
 pub mod document;
 mod document_routes;
+mod drain;
 pub mod error;
 mod history_routes;
 pub mod index;

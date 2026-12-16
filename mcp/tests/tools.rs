@@ -590,3 +590,43 @@ async fn other_types_are_text_or_details_and_bad_arguments_are_explained() {
         )
         .await;
 }
+
+/// Sends a POST in two halves and checks that nothing is answered in between:
+/// the whole body is read before the refusal.
+fn refused_after_the_body(address: std::net::SocketAddr, path: &str) -> String {
+    use std::io::{Read, Write};
+    let half = vec![b'x'; 2 * 1024 * 1024];
+    let mut stream = std::net::TcpStream::connect(address).unwrap();
+    let head = format!(
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n",
+        half.len() * 2
+    );
+    stream.write_all(head.as_bytes()).unwrap();
+    stream.write_all(&half).unwrap();
+    let wait = |time| Some(std::time::Duration::from_millis(time));
+    stream.set_read_timeout(wait(500)).unwrap();
+    let mut answer = [0; 512];
+    assert!(stream.read(&mut answer).is_err(), "answered early");
+    stream.write_all(&half).unwrap();
+    stream.set_read_timeout(wait(10_000)).unwrap();
+    let read = stream.read(&mut answer).unwrap();
+    String::from_utf8_lossy(&answer[..read]).into_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_body_without_a_token_is_read_before_it_is_refused() {
+    let api = split_brain_mcp::api::Api::new("http://127.0.0.1:9", None).unwrap();
+    let app = split_brain_mcp::router(
+        std::sync::Arc::new(api),
+        vec!["localhost".into()],
+        Default::default(),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    let answer = tokio::task::spawn_blocking(move || refused_after_the_body(address, "/mcp"))
+        .await
+        .unwrap();
+    assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+}

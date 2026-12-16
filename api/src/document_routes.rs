@@ -72,7 +72,7 @@ pub fn router() -> Router<Shared> {
 
 /// A little over the largest file, so the check that names the limit is the
 /// one that answers.
-const UPLOAD_LIMIT: usize = document::MAX_FILE + 1024 * 1024;
+pub(crate) const UPLOAD_LIMIT: usize = document::MAX_FILE + 1024 * 1024;
 
 /// The version tag the caller read, from `If-Match`.
 fn version_from(headers: &HeaderMap) -> Result<git2::Oid, ApiError> {
