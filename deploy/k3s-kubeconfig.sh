@@ -2,14 +2,14 @@
 # Sourced by deploy-k3s.sh and create-secrets.sh: points KUBECONFIG at the
 # "evolved" k3s cluster. Its kubeconfig lives in the home-utils repo, looked up
 # in order:
-#   1. ~/Projects/github.com/home-utils/evolved/k3s/kubeconfigs/evolved
-#   2. ../home-utils/evolved/k3s/kubeconfigs/evolved (relative to this repo)
+#   1. ~/Projects/github.com/home-utils/evolved/k3s/kubeconfig
+#   2. ../home-utils/evolved/k3s/kubeconfig (relative to this repo)
 # Override with KUBECONFIG_FILE=/path/to/kubeconfig.
 #
 # Sign-in is SSO (OIDC): the kubeconfig runs `kubectl oidc-login`, which opens
 # a browser the first time and whenever its cached token expires.
 use_k3s_kubeconfig() {
-    local rel=home-utils/evolved/k3s/kubeconfigs/evolved
+    local rel=home-utils/evolved/k3s/kubeconfig
     local repo candidate
     repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
     KUBECONFIG=${KUBECONFIG_FILE:-}
