@@ -114,6 +114,12 @@ adds its web address. It makes the clients in the [design](docs/design.md) and
 can give a user the system admin role. Sharing them means a token issued for
 dev/test is also accepted by production.
 
+The k3s cluster cannot reach the registry, so `deploy-k3s.sh` first copies the
+images to the node: it downloads the tarballs that build archived in Jenkins
+(`jenkins.url` and `jenkins.job` in `values-k3s.yaml`) and imports them over SSH
+(`deploy/load-images-k3s.sh`). Images already there are not sent again,
+`--force` resends them, and `LOAD_IMAGES=0` skips the step.
+
 `deploy/sso-logout.sh` signs everyone out of a realm.
 
 For pulling images, `create-secrets.sh` asks for the path of the registry's pull

@@ -45,19 +45,23 @@ value() { # section key
 # shellcheck disable=SC2001
 origin_of() { sed 's|^\([a-z]*://[^/]*\).*|\1|' <<<"$1"; }
 
-url=${KEYCLOAK_URL:-$(value keycloak url)}
+# adminUrl, when set, is for a Keycloak whose public address does not serve the
+# admin API; url is what tokens carry.
+url=${KEYCLOAK_URL:-$(value keycloak adminUrl)}
+url=${url:-$(value keycloak url)}
 realm=${KEYCLOAK_REALM:-$(value keycloak realm)}
 url=${url%/}
 [[ $url == https://* || $url == http://* ]] || die "the Keycloak URL must start with https:// or http://"
 [[ $realm =~ ^[A-Za-z0-9._-]+$ ]] || die "not a realm name: $realm"
 
-# The web app's address: its own Route on OpenShift; on k3s the edge proxy
-# serves it beside Keycloak, under the base path.
+# The web app's address: its own Route on OpenShift. On k3s, ingress.url; with
+# none, the edge proxy is taken to serve it beside Keycloak, under the base path.
 suffix=$(value route hostSuffix)
 if [[ -n $suffix ]]; then
     default_web=https://split-brain-web$suffix
 else
-    default_web=$(origin_of "$url")$(value ingress basePath)
+    default_web=$(value ingress url)
+    default_web=${default_web:-$(origin_of "$url")$(value ingress basePath)}
 fi
 
 ask() { # variable question default

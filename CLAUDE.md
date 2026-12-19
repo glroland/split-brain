@@ -27,6 +27,13 @@ design.
   work until the user asks for it.
 - Ask before committing, pushing code or images, or deploying to the cluster.
 
+## Server security policy (required)
+
+`home-utils/evolved/SECURITY.md` (a private repository checked out beside this
+one) governs access to the production cluster. Read it before changing
+deployment, ingress, auth or network settings; warn and stop rather than break
+it. Split Brain is internal only: publishing it needs the owner's approval.
+
 ## Commands
 
 - `make run-api`, `make run-web`: run one service locally over plain HTTP (ports 8443 and 5173)

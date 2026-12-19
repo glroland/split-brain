@@ -14,17 +14,30 @@ image:
   pullSecrets:
     - name: split-brain-k3s-pull-secret
 
+# Where deploy/load-images-k3s.sh downloads the image tarballs from: the cluster
+# cannot reach the registry. image.tag is the Jenkins build number.
+jenkins:
+  url: http://build.home.glroland.com:8080
+  job: split-brain
+
 ingress:
   enabled: true
   host: split-brain.evolved.home.glroland.com
   basePath: /split-brain
+  # The web app's address, which stays internal (setup-keycloak.sh).
+  url: https://evolved.home.glroland.com/split-brain
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure   # HTTPS only
     traefik.ingress.kubernetes.io/router.tls: "true"
 
 keycloak:
+  # The address Keycloak puts in its tokens. It changes to
+  # https://my.glroland.com:24348/sso when the realm's Frontend URL is set, in
+  # the same sitting and not before (both values files).
   url: https://evolved.home.glroland.com/sso
   realm: glroland.com
+  # Where the admin API is reached (setup-keycloak.sh): internal only.
+  adminUrl: https://evolved.home.glroland.com/sso
 
 chat:
   baseUrl: "https://evolved.home.glroland.com/ai/v1"

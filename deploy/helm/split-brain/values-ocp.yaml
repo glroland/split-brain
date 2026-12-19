@@ -22,8 +22,13 @@ api:
 
 # The same Keycloak, realm and clients as production.
 keycloak:
+  # The address Keycloak puts in its tokens. It changes to
+  # https://my.glroland.com:24348/sso when the realm's Frontend URL is set, in
+  # the same sitting and not before (both values files).
   url: https://evolved.home.glroland.com/sso
   realm: glroland.com
+  # Where the admin API is reached (setup-keycloak.sh): internal only.
+  adminUrl: https://evolved.home.glroland.com/sso
 
 chat:
   baseUrl: "https://maas.apps.ocp.home.glroland.com/v1"

@@ -483,6 +483,9 @@ Split Brain runs on two clusters and uses your existing Keycloak: OpenShift for 
   The API and MCP images carry the system's CA bundle, copied from the build stage, because their HTTP client refuses to start without one.
 - **Live data:** domain directories are local to the system, on a block storage volume attached to the API. Only backups go to the remote file share.
 - **Backup share:** the chart takes the server, path and credentials as values and mounts the share as a volume. A cluster administrator may need to create it, and SMB needs the SMB CSI driver installed.
+- **Keycloak's address:** `keycloak.url` is the address Keycloak puts in its tokens (the realm's Frontend URL, if set), which may be a public one while the web app stays internal. `keycloak.adminUrl` is where the setup script reaches the admin API, and `ingress.url` is the web app's address on k3s. `deploy-k3s.sh` refuses to deploy when the discovery document's issuer differs from `keycloak.url`.
+- **Images (production):** the k3s node cannot reach the registry. Jenkins archives each image as a tarball as well as pushing it, and `deploy/load-images-k3s.sh` streams those to the node and imports them.
+- **Exposure (production):** Split Brain is internal only: the cluster's edge proxy does not publish it, and it has no anonymous access.
 - **Certificates:** if Keycloak uses a private certificate authority, the chart takes it as `keycloak.caCertificate` (PEM text) or `keycloak.caConfigMap` (the name of an existing ConfigMap, for OpenShift's trusted CA injection). The chart mounts it and the API reads it through `SPLIT_BRAIN_KEYCLOAK_CA_FILE`. The registry's certificate is cluster configuration, not a chart value.
 
 ## Repository, build and deployment

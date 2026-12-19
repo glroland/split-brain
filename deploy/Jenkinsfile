@@ -75,6 +75,23 @@ pipeline
          }
       }
 
+      // For a cluster that cannot reach the registry: deploy/load-images-k3s.sh
+      // downloads these and imports them on the node.
+      stage('Archive images')
+      {
+         steps
+         {
+            sh '''
+                    for image in api web mcp
+                    do
+                        docker save "$REGISTRY/$PROJECT/$image:$IMAGE_TAG" > "split-brain-$image-dockerimage.tar"
+                    done
+                '''
+            archiveArtifacts artifacts: 'split-brain-*-dockerimage.tar', followSymlinks: false
+            sh 'rm -f split-brain-*-dockerimage.tar'
+         }
+      }
+
       stage('Push images to registry')
       {
          steps
