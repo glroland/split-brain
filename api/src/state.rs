@@ -1,7 +1,7 @@
 //! Shared state: the system database and each domain's state database.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -29,6 +29,8 @@ pub struct AppState {
     pub allowed_origins: Vec<String>,
     root: PathBuf,
     states: Mutex<HashMap<String, (Db, Docs)>>,
+    /// Deleted domains, which must not be created again by a late request.
+    deleted: Mutex<HashSet<String>>,
 }
 
 impl AppState {
@@ -53,7 +55,13 @@ impl AppState {
             allowed_origins: config.allowed_origins.clone(),
             root,
             states: Mutex::default(),
+            deleted: Mutex::default(),
         });
+        let removed = store::removed_domain_ids(&state.system.lock_blocking())
+            .map_err(|err| format!("{err:?}"))?;
+        for id in removed {
+            state.forget_domain(&id)?;
+        }
         let ids = {
             let conn = state.system.lock_blocking();
             store::domains(&conn)
@@ -64,6 +72,7 @@ impl AppState {
         for id in ids.collect::<Vec<_>>() {
             state.open_domain_db(&id)?;
         }
+        crate::users::import_earlier(&state)?;
         Ok(state)
     }
 
@@ -103,6 +112,9 @@ impl AppState {
         if let Some(stores) = states.get(&key) {
             return Ok(stores.clone());
         }
+        if self.is_deleted(&key) {
+            return Err(format!("domain {key} was deleted"));
+        }
         let dir = self.domain_dir(&uuid);
         std::fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
         let migrations = store::state_migrations();
@@ -120,6 +132,31 @@ impl AppState {
                 .unwrap_or_else(|p| p.into_inner())
                 .remove(&uuid.to_string());
             let _ = std::fs::remove_dir_all(self.domain_dir(&uuid));
+        }
+    }
+
+    pub fn is_deleted(&self, id: &str) -> bool {
+        self.deleted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(id)
+    }
+
+    /// Closes a deleted domain and removes its folder.
+    pub fn forget_domain(&self, id: &str) -> Result<(), String> {
+        let uuid = Uuid::parse_str(id).map_err(|err| format!("{id}: {err}"))?;
+        let mut states = self.states.lock().unwrap_or_else(|p| p.into_inner());
+        self.deleted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(uuid.to_string());
+        states.remove(&uuid.to_string());
+        let dir = self.domain_dir(&uuid);
+        match std::fs::remove_dir_all(&dir) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("{}: {err}", dir.display()))
+            }
+            _ => Ok(()),
         }
     }
 

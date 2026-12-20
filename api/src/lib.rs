@@ -17,6 +17,7 @@ pub mod index;
 pub mod markdown;
 pub mod policy;
 pub mod removal;
+mod removal_of_domain;
 pub mod repo;
 pub mod restore;
 pub mod revisions;
@@ -25,6 +26,7 @@ pub mod secrets;
 pub mod state;
 pub mod store;
 pub mod tls;
+pub mod users;
 
 use std::{net::TcpListener, time::Duration};
 

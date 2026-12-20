@@ -926,8 +926,12 @@ async fn a_domain_from_step_two_gets_a_repository_at_startup() {
     std::fs::remove_dir_all(domain_dir.join("repo")).unwrap();
     std::fs::remove_file(domain_dir.join("index.db")).unwrap();
     let db = rusqlite::Connection::open(domain_dir.join("state.db")).unwrap();
-    db.execute_batch("DROP TABLE changes; DROP TABLE meta; PRAGMA user_version = 1;")
-        .unwrap();
+    db.execute_batch(
+        "DROP TABLE changes; DROP TABLE meta;
+         ALTER TABLE members RENAME COLUMN user_id TO subject;
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
     drop(db);
 
     let api = Api::start_in(realm, dir).await;

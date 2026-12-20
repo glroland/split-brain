@@ -187,6 +187,11 @@ pub struct Caller {
     /// `user:<sub>` or `agent:<name>`.
     pub actor: String,
     pub subject: String,
+    /// Split Brain's ID for a person, which outlives a change of realm. The
+    /// `sub` until the sign-in has been looked up, and always for an agent.
+    pub user_id: String,
+    /// An address Keycloak has not verified. It is never used to find a role.
+    pub unverified_email: Option<String>,
     /// Only when Keycloak says it is verified.
     pub email: Option<String>,
     pub system_admin: bool,
@@ -225,10 +230,11 @@ impl Caller {
             .ok_or(ApiError::Unauthorized("token names no client"))?;
         let own_token = claims.preferred_username.as_deref()
             == Some(format!("service-account-{client}").as_str());
-        let email = claims
-            .email
-            .filter(|_| claims.email_verified == Some(true))
-            .map(|email| email.trim().to_lowercase());
+        let address = claims.email.map(|email| email.trim().to_lowercase());
+        let (email, unverified_email) = match claims.email_verified {
+            Some(true) => (address, None),
+            _ => (None, address),
+        };
 
         if client == config.web_client {
             if own_token {
@@ -240,7 +246,9 @@ impl Caller {
                 .is_some_and(|access| access.roles.iter().any(|role| role == SYSTEM_ADMIN_ROLE));
             return Ok(Self {
                 actor: format!("user:{}", claims.sub),
+                user_id: claims.sub.clone(),
                 subject: claims.sub,
+                unverified_email,
                 email,
                 system_admin,
                 via: Via::Web,
@@ -257,7 +265,9 @@ impl Caller {
         if own_token {
             Ok(Self {
                 actor: format!("agent:{name}"),
+                user_id: claims.sub.clone(),
                 subject: claims.sub,
+                unverified_email: None,
                 email: None,
                 system_admin: false,
                 via: Via::Agent(name),
@@ -266,7 +276,9 @@ impl Caller {
         } else {
             Ok(Self {
                 actor: format!("user:{}", claims.sub),
+                user_id: claims.sub.clone(),
                 subject: claims.sub,
+                unverified_email,
                 email,
                 system_admin: false,
                 via: Via::App(name),

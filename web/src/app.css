@@ -1673,3 +1673,7 @@ button.quick-folder:hover:not(:disabled) {
     display: none;
   }
 }
+
+.shell > .notice {
+  margin: 0.5rem 1rem 0;
+}

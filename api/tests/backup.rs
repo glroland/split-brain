@@ -703,3 +703,51 @@ fn target_done(view: &backup::View) -> bool {
         .iter()
         .any(|target| target.kind == "system" && target.last_success.is_some())
 }
+
+#[tokio::test]
+async fn a_deleted_domain_leaves_the_share_and_stays_deleted() {
+    let w = world("deleted-domain", None).await;
+    w.create("a.md", "A", "a").await;
+    w.back_up().await;
+    let of_domain = |w: &World| w.files().iter().filter(|f| f.contains(&w.domain)).count();
+    assert_eq!(of_domain(&w), 1);
+    // A system backup from before the deletion, which still lists the domain.
+    let old_system = w
+        .files()
+        .into_iter()
+        .find(|f| f.contains("split-brain-system-"))
+        .unwrap();
+    let kept = fs::read(w.share.join(&old_system)).unwrap();
+
+    let (status, _) = w
+        .api
+        .patch(
+            &format!("/domains/{}", w.domain),
+            &w.system,
+            json!({ "archived": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = w
+        .api
+        .delete(&format!("/domains/{}?name=Work", w.domain), &w.system)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(of_domain(&w), 0);
+
+    for file in w.files() {
+        if file.contains("split-brain-system-") {
+            fs::remove_file(w.share.join(file)).unwrap();
+        }
+    }
+    fs::write(w.share.join(&old_system), kept).unwrap();
+    let restored = restore_into_new_folder(&w, Scope::System, None).unwrap();
+    assert!(!restored.join("domains").join(&w.domain).exists());
+    let system = rusqlite::Connection::open(restored.join("system.db")).unwrap();
+    let domains: i64 = system
+        .query_row("SELECT COUNT(*) FROM domains", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(domains, 0);
+    let error = restore_into_new_folder(&w, Scope::Domain(w.domain.clone()), None).unwrap_err();
+    assert!(error.contains("deleted for good"), "{error}");
+}

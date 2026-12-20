@@ -11,6 +11,8 @@ export interface Domain {
 
 export interface Me {
   actor: string;
+  /** Every name history may hold for this person, `actor` included. */
+  actors?: string[];
   client: string;
   email: string | null;
   system_admin: boolean;
@@ -158,7 +160,7 @@ export interface Agent {
 }
 
 export interface BackupTarget {
-  kind: "system" | "domain" | "removal-list" | "cleanup";
+  kind: "system" | "domain" | "removal-list" | "removed-domains" | "cleanup";
   id: string | null;
   name: string | null;
   last_success: string | null;

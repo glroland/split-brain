@@ -83,7 +83,12 @@ function Domains() {
       {domains.error && <Problem error={domains.error} />}
       <ul className="entries">
         {domains.data?.map((domain) => (
-          <DomainRow key={`${domain.id}${domain.name}${domain.colour}${domain.archived}`} domain={domain} onChange={(change) => attempt(() => api.request("PATCH", `/domains/${domain.id}`, { body: change }))} />
+          <DomainRow
+            key={`${domain.id}${domain.name}${domain.colour}${domain.archived}`}
+            domain={domain}
+            onChange={(change) => attempt(() => api.request("PATCH", `/domains/${domain.id}`, { body: change }))}
+            onDelete={(typed) => attempt(() => api.request("DELETE", `/domains/${domain.id}`, { query: { name: typed } }))}
+          />
         ))}
       </ul>
       {error && <Problem error={error} />}
@@ -103,7 +108,17 @@ function Domains() {
   );
 }
 
-function DomainRow({ domain, onChange }: { domain: Domain; onChange: (change: object) => Promise<void> }) {
+function DomainRow({
+  domain,
+  onChange,
+  onDelete,
+}: {
+  domain: Domain;
+  onChange: (change: object) => Promise<void>;
+  onDelete: (name: string) => Promise<void>;
+}) {
+  const [deleting, setDeleting] = useState(false);
+  const [typed, setTyped] = useState("");
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(domain.name);
   const [colour, setColour] = useState(domain.colour);
@@ -137,6 +152,30 @@ function DomainRow({ domain, onChange }: { domain: Domain; onChange: (change: ob
             {domain.archived ? "Restore" : "Archive"}
           </button>{" "}
           <Link to={`/system/domains/${domain.id}`}>Roles</Link>
+          {domain.archived && !deleting && (
+            <>
+              {" "}
+              <button type="button" onClick={() => setDeleting(true)}>Delete permanently</button>
+            </>
+          )}
+          {domain.archived && deleting && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void onDelete(typed);
+              }}
+            >
+              <p className="problem">
+                This deletes every document of {domain.name}, its history, its roles and its backups. It cannot be undone.
+              </p>
+              <label>
+                Type the domain's name to confirm
+                <input value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus />
+              </label>
+              <button type="submit" disabled={typed !== domain.name}>Delete for good</button>{" "}
+              <button type="button" onClick={() => { setDeleting(false); setTyped(""); }}>Cancel</button>
+            </form>
+          )}
         </>
       )}
     </li>
@@ -223,7 +262,7 @@ function Backups() {
     );
   }
   const label = (target: BackupView["targets"][number]) =>
-    target.kind === "domain" ? `Domain ${target.name ?? target.id}` : target.kind === "system" ? "System database" : target.kind === "removal-list" ? "List of removed documents" : "Cleanup of old backups";
+    target.kind === "domain" ? `Domain ${target.name ?? target.id}` : target.kind === "system" ? "System database" : target.kind === "removal-list" ? "List of removed documents" : target.kind === "removed-domains" ? "Removal of deleted domains" : "Cleanup of old backups";
   return (
     <section aria-label="Backups">
       <h2>Backups</h2>

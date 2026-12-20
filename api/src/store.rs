@@ -32,6 +32,24 @@ pub fn system_migrations() -> Vec<String> {
         ),
         // Step 5: the IDs of documents that were permanently removed.
         "CREATE TABLE removed_documents (id TEXT PRIMARY KEY);".to_string(),
+        // Our own user IDs and the sign-ins that point to them, and the IDs of
+        // domains that were deleted.
+        "CREATE TABLE users (
+             id TEXT PRIMARY KEY,
+             email TEXT UNIQUE,
+             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         );
+         CREATE TABLE sign_ins (
+             issuer TEXT NOT NULL,
+             sub TEXT NOT NULL,
+             user_id TEXT NOT NULL,
+             active INTEGER NOT NULL DEFAULT 1,
+             PRIMARY KEY (issuer, sub)
+         );
+         CREATE INDEX sign_ins_user ON sign_ins (user_id);
+         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         CREATE TABLE removed_domains (id TEXT PRIMARY KEY);"
+            .to_string(),
     ]
 }
 
@@ -86,6 +104,8 @@ pub fn state_migrations() -> Vec<String> {
          CREATE INDEX changes_document ON changes (document);
          CREATE INDEX changes_at ON changes (at);"
             .to_string(),
+        // A role belongs to our user ID, not to Keycloak's `sub`.
+        "ALTER TABLE members RENAME COLUMN subject TO user_id;".to_string(),
     ]
 }
 
@@ -178,6 +198,13 @@ pub fn audit_page(
 /// The IDs of documents that were permanently removed.
 pub fn removed_ids(conn: &Connection) -> Result<Vec<String>, ApiError> {
     let mut statement = conn.prepare("SELECT id FROM removed_documents ORDER BY id")?;
+    let rows = statement.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// The IDs of domains that were deleted.
+pub fn removed_domain_ids(conn: &Connection) -> Result<Vec<String>, ApiError> {
+    let mut statement = conn.prepare("SELECT id FROM removed_domains ORDER BY id")?;
     let rows = statement.query_map([], |row| row.get(0))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -348,7 +375,7 @@ pub enum Who<'a> {
 
 pub fn members(conn: &Connection) -> Result<Vec<Member>, ApiError> {
     let mut statement = conn.prepare(
-        "SELECT email, agent, role, subject IS NOT NULL FROM members
+        "SELECT email, agent, role, user_id IS NOT NULL FROM members
          ORDER BY agent IS NOT NULL, COALESCE(email, agent)",
     )?;
     let rows = statement.query_map([], |row| {
@@ -382,6 +409,15 @@ pub fn set_member(conn: &Connection, who: Who, role: Role) -> Result<bool, ApiEr
     Ok(changed > 0)
 }
 
+/// Binds a role given by email to its user, without waiting for a sign-in.
+pub fn bind_member(conn: &Connection, email: &str, user_id: &str) -> Result<(), ApiError> {
+    conn.execute(
+        "UPDATE members SET user_id = ?2 WHERE email = ?1",
+        params![email, user_id],
+    )?;
+    Ok(())
+}
+
 pub fn remove_member(conn: &Connection, who: Who) -> Result<bool, ApiError> {
     let (column, value) = match who {
         Who::Email(email) => ("email", email),
@@ -389,6 +425,39 @@ pub fn remove_member(conn: &Connection, who: Who) -> Result<bool, ApiError> {
     };
     let changed = conn.execute(&format!("DELETE FROM members WHERE {column} = ?1"), [value])?;
     Ok(changed > 0)
+}
+
+pub struct BoundMember {
+    pub user_id: String,
+    pub email: String,
+    pub created_at: String,
+}
+
+/// People's roles that already belong to someone.
+pub fn bound_members(conn: &Connection) -> Result<Vec<BoundMember>, ApiError> {
+    let mut statement = conn.prepare(
+        "SELECT user_id, email, created_at FROM members
+         WHERE user_id IS NOT NULL AND email IS NOT NULL",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok(BoundMember {
+            user_id: row.get(0)?,
+            email: row.get(1)?,
+            created_at: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Gives one user's role to another. Where the other already has one here,
+/// theirs stands and the first is dropped.
+pub fn move_member(conn: &Connection, from: &str, to: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE OR IGNORE members SET user_id = ?2 WHERE user_id = ?1",
+        params![from, to],
+    )?;
+    conn.execute("DELETE FROM members WHERE user_id = ?1", [from])?;
+    Ok(())
 }
 
 fn agent_role(conn: &Connection, name: &str) -> Result<Option<Role>, ApiError> {
@@ -407,19 +476,19 @@ fn role_where(conn: &Connection, condition: &str, value: &str) -> Result<Option<
 }
 
 /// A person's own role. A role given by email waits until their first request
-/// with a verified email, and then belongs to their `sub`.
+/// with a verified email, and then belongs to their user ID.
 fn user_role(conn: &Connection, caller: &Caller) -> Result<Option<Role>, ApiError> {
-    if let Some(role) = role_where(conn, "subject = ?1", &caller.subject)? {
+    if let Some(role) = role_where(conn, "user_id = ?1", &caller.user_id)? {
         return Ok(Some(role));
     }
     let Some(email) = &caller.email else {
         return Ok(None);
     };
     conn.execute(
-        "UPDATE members SET subject = ?1 WHERE email = ?2 AND subject IS NULL",
-        params![caller.subject, email],
+        "UPDATE members SET user_id = ?1 WHERE email = ?2 AND user_id IS NULL",
+        params![caller.user_id, email],
     )?;
-    role_where(conn, "subject = ?1", &caller.subject)
+    role_where(conn, "user_id = ?1", &caller.user_id)
 }
 
 /// The caller's role in one domain, after the rules for apps acting for users.

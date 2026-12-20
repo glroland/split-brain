@@ -11,11 +11,12 @@ const keyOf = (member: Member) => (member.email ? { email: member.email } : { ag
 
 /** Roles in one domain. Works for a domain admin and for a system admin. */
 export function Members({ domainId, archived }: { domainId: string; archived: boolean }) {
-  const { api } = useSession();
+  const { api, me } = useSession();
   const url = `/domains/${domainId}/members`;
   const list = useLoad((signal) => api.get<Member[]>(url, { signal }), [url]);
   const [error, setError] = useState<Error>();
   const [removing, setRemoving] = useState<string>();
+  const [resetting, setResetting] = useState<string>();
   const [kind, setKind] = useState<"email" | "agent">("email");
   const [who, setWho] = useState("");
   const [role, setRole] = useState<Role>("read");
@@ -78,6 +79,28 @@ export function Members({ domainId, archived }: { domainId: string; archived: bo
                 </>
               ) : (
                 <button type="button" disabled={archived} onClick={() => setRemoving(name)}>Remove</button>
+              )}
+              {me.system_admin && member.email && member.signed_in && (
+                <>
+                  {" "}
+                  {resetting === name ? (
+                    <>
+                      <span className="meta">For a new account in the same Keycloak realm. It links at the next sign-in, in every domain.</span>{" "}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetting(undefined);
+                          void attempt(() => api.request("DELETE", "/users/sign-ins", { query: { email: member.email! } }));
+                        }}
+                      >
+                        Confirm reset
+                      </button>{" "}
+                      <button type="button" onClick={() => setResetting(undefined)}>Cancel</button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setResetting(name)}>Reset sign-in</button>
+                  )}
+                </>
               )}
             </li>
           );

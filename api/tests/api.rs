@@ -226,7 +226,8 @@ async fn whoever_creates_a_domain_becomes_its_admin() {
     assert_eq!(me["domains"][0]["id"], id.as_str());
     assert_eq!(me["domains"][0]["role"], "admin");
 
-    // A role is kept by email, so without a verified one none is given.
+    // Without a verified email the creator still gets the role, bound to them
+    // at once, so nobody else with that address can claim it.
     let mut claims = api.realm.user_claims(WEB, "other", "other@example.com");
     claims["email_verified"] = json!(false);
     claims["resource_access"] = json!({ AUDIENCE: { "roles": ["split-brain-system-admin"] } });
@@ -237,6 +238,24 @@ async fn whoever_creates_a_domain_becomes_its_admin() {
     assert_eq!(status, StatusCode::CREATED);
     let home = home["id"].as_str().unwrap();
     let (_, members) = api.get(&format!("/domains/{home}/members"), &admin).await;
+    assert_eq!(members[0]["email"], "other@example.com");
+    assert_eq!(members[0]["signed_in"], true);
+    let (_, me) = api
+        .get("/me", &api.realm.user("else", "other@example.com"))
+        .await;
+    assert_eq!(me["domains"], json!([]));
+
+    // A token with no address at all gives no role to list it by.
+    claims.as_object_mut().unwrap().remove("email");
+    let (_, play) = api
+        .post(
+            "/domains",
+            &api.realm.sign(&claims),
+            json!({ "name": "Play" }),
+        )
+        .await;
+    let play = play["id"].as_str().unwrap();
+    let (_, members) = api.get(&format!("/domains/{play}/members"), &admin).await;
     assert_eq!(members, json!([]));
 }
 

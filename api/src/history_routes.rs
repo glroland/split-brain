@@ -258,14 +258,28 @@ async fn changes(
 ) -> Result<Json<Page<ChangeEntry>>, ApiError> {
     let (_, docs) = open(&state, &caller, &domain, Action::ViewDomainAudit).await?;
     let limit = query.limit.as_deref().map_or(Ok(50), page_size)?;
+    let author = query
+        .author
+        .as_deref()
+        .map(|author| index::clean_filter("author", author))
+        .transpose()?;
+    // A person may appear under more than one name.
+    let authors = match author {
+        None => Vec::new(),
+        Some(author) => match author.strip_prefix("user:").map(str::to_string) {
+            None => vec![author],
+            Some(user) => {
+                state
+                    .system
+                    .call(move |conn| crate::users::actors(conn, &user))
+                    .await?
+            }
+        },
+    };
     let filter = ChangeFilter {
         after: query.after.as_deref().map(index::clean_date).transpose()?,
         before: query.before.as_deref().map(index::clean_date).transpose()?,
-        author: query
-            .author
-            .as_deref()
-            .map(|author| index::clean_filter("author", author))
-            .transpose()?,
+        authors,
         cursor: cursor_number(query.cursor)?,
         limit,
     };

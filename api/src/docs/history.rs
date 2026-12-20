@@ -93,7 +93,8 @@ pub struct ChangeFilter {
     pub after: Option<String>,
     /// Exclusive.
     pub before: Option<String>,
-    pub author: Option<String>,
+    /// Every name of the one author asked for; empty for any author.
+    pub authors: Vec<String>,
     /// The sequence number of the last change of the previous page.
     pub cursor: Option<i64>,
     pub limit: usize,
@@ -584,12 +585,16 @@ fn changes(conn: &mut Connection, filter: &ChangeFilter) -> Result<Vec<ChangeEnt
     for (clause, value) in [
         (" AND at >= ?", &filter.after),
         (" AND at < ?", &filter.before),
-        (" AND actor = ?", &filter.author),
     ] {
         if let Some(value) = value {
             sql.push_str(clause);
             args.push(value.clone().into());
         }
+    }
+    if !filter.authors.is_empty() {
+        let marks = vec!["?"; filter.authors.len()].join(", ");
+        sql.push_str(&format!(" AND actor IN ({marks})"));
+        args.extend(filter.authors.iter().map(|author| author.clone().into()));
     }
     sql.push_str(" ORDER BY seq DESC LIMIT ?");
     args.push((filter.limit as i64).into());

@@ -6,7 +6,7 @@ Split Brain is a knowledge base that a person and their AI agents both read and 
 
 1. **Nothing is agent-only.** Everything an agent stores can be read and edited by a person.
 2. **Data outlives the app.** Content stays in plain, documented formats that are usable if the system disappears.
-3. **Every change is attributed and reversible,** whether a person or an agent made it. The one exception is permanent removal by an administrator.
+3. **Every change is attributed and reversible,** whether a person or an agent made it. The exceptions are permanent removal and deleting an archived domain, both by an administrator.
 4. **One backend, many clients.** The web app, MCP server and other apps follow the same rules.
 5. **Agent context comes first.** When designs conflict, favour agent use, without breaking principle 1.
 
@@ -111,6 +111,7 @@ Access is denied unless a role grants it, and the same rules apply to people, ap
 | Assign roles in a domain | No | No | Yes | Yes |
 | Turn AI chat on or off for a domain | No | No | Yes | No |
 | Create, rename and archive domains | No | No | No | Yes |
+| Permanently delete an archived domain | No | No | No | Yes |
 
 A system admin has no access to content without also holding a domain role. Creating a domain gives them the domain admin role there, which can be removed like any other.
 
@@ -120,6 +121,8 @@ A system admin has no access to content without also holding a domain role. Crea
 | F19 | A role change or removal made in Split Brain takes effect on the next request; disabling a user or agent in Keycloak, or removing their system admin role there, takes effect within 5 minutes, because tokens that live longer are refused | 1a |
 | F20 | An app or agent acting for a user can do only what both it and that user are allowed to do | 1a |
 | F21 | Changes to roles and domains are recorded in an audit log that admins can view | 1a |
+| F91 | A system admin can permanently delete an archived domain, with its documents, history, roles, domain audit log and backups; the deletion is recorded without content and survives a restore | 1a |
+| F92 | Moving to another Keycloak realm keeps everyone's roles and history: a person is found again by verified email | 1a |
 
 ### Documents
 
@@ -211,7 +214,7 @@ A notice is information for the receiving agent, never an instruction it must fo
 | F69 | Export a whole domain, with documents, metadata and history, in one step | 1b |
 | F70 | Import OneNote notes as unreviewed documents, never deleting anything in OneNote | 1c |
 | F71 | Tag, move and delete many documents at once | 1c |
-| F72 | Visual editor that needs no markup and leaves unchanged text as it was (first form in 1a, see F67, including showing images; editing table cells in place to follow) | 2 |
+| F72 | Visual editor that needs no markup and leaves blocks you did not edit exactly as they were (first form in 1a, see F67, including showing images) | 2 |
 | F73 | Quick capture from phone and browser | 2 |
 | F74 | Native iOS app for iPhone and iPad | 2 |
 | F75 | Find text inside photos and scans | 3 |

@@ -132,6 +132,12 @@ export function Shell() {
           Sign out
         </button>
       </header>
+      {!me.email && (
+        <p className="notice" role="status">
+          Your email address is not verified in Keycloak, so roles given to it do not reach you, and yours cannot follow a
+          move to another realm.
+        </p>
+      )}
       {system ? (
         <main>
           <SystemScreen path={path} />

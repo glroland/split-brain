@@ -13,12 +13,14 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::{
-    auth::{Caller, Registration},
+    auth::{Caller, Registration, Via},
     backup,
     error::{ApiError, problem},
     policy::{Action, Grant, Role, allowed},
+    removal_of_domain,
     state::AppState,
     store::{self, Who},
+    users,
 };
 
 pub(crate) type Shared = Arc<AppState>;
@@ -29,7 +31,14 @@ pub fn router(state: Shared) -> Router {
         .route("/api/v1/backups", get(backup_status))
         .route("/api/v1/me", get(me))
         .route("/api/v1/domains", get(list_domains).post(create_domain))
-        .route("/api/v1/domains/{d}", patch(update_domain))
+        .route(
+            "/api/v1/domains/{d}",
+            patch(update_domain).delete(delete_domain),
+        )
+        .route(
+            "/api/v1/users/sign-ins",
+            axum::routing::delete(reset_sign_in),
+        )
         .route(
             "/api/v1/domains/{d}/members",
             get(list_members).put(set_member).delete(remove_member),
@@ -93,7 +102,18 @@ impl FromRequestParts<Shared> for Caller {
                 }
             }
         };
-        Caller::from_claims(claims, config, registration)
+        let mut caller = Caller::from_claims(claims, config, registration)?;
+        if !matches!(caller.via, Via::Agent(_)) {
+            caller.user_id = users::resolve(
+                state,
+                &config.issuer,
+                &caller.subject,
+                caller.email.as_deref(),
+            )
+            .await?;
+            caller.actor = format!("user:{}", caller.user_id);
+        }
+        Ok(caller)
     }
 }
 
@@ -187,6 +207,8 @@ struct DomainEntry {
 #[derive(Serialize)]
 struct Me {
     actor: String,
+    /// Every name history may hold for the caller, `actor` included.
+    actors: Vec<String>,
     client: String,
     email: Option<String>,
     system_admin: bool,
@@ -195,8 +217,19 @@ struct Me {
 
 async fn me(State(state): State<Shared>, caller: Caller) -> Result<Json<Me>, ApiError> {
     let domains = own_domains(&state, &caller).await?;
+    let actors = match caller.via {
+        Via::Agent(_) => vec![caller.actor.clone()],
+        _ => {
+            let user = caller.user_id.clone();
+            state
+                .system
+                .call(move |conn| users::actors(conn, &user))
+                .await?
+        }
+    };
     Ok(Json(Me {
         actor: caller.actor,
+        actors,
         client: caller.client,
         email: caller.email,
         system_admin: caller.system_admin,
@@ -342,11 +375,12 @@ async fn create_domain(
 }
 
 /// Makes whoever creates a domain its admin. A role is listed and removed by
-/// email address, so a creator without a verified one is given none. Returns
-/// whether a role was given.
+/// email address, so a creator whose token has none is given none. The role is
+/// bound to the creator at once, so an unverified address opens it to nobody
+/// else. Returns whether a role was given.
 async fn grant_creator(state: &Shared, caller: &Caller, id: &str) -> Result<bool, ApiError> {
     let db = state.domain_db(id)?;
-    let Some(email) = caller.email.clone() else {
+    let Some(email) = caller.email.clone().or(caller.unverified_email.clone()) else {
         return Ok(false);
     };
     let caller = caller.clone();
@@ -354,8 +388,7 @@ async fn grant_creator(state: &Shared, caller: &Caller, id: &str) -> Result<bool
         let tx = conn.transaction()?;
         let role = Role::Admin;
         store::set_member(&tx, Who::Email(&email), role)?;
-        // Looking the role up binds it to the creator now.
-        store::role_of(&tx, &caller)?;
+        store::bind_member(&tx, &email, &caller.user_id)?;
         store::audit(&tx, &caller.actor, "role.granted", &email, role.as_str())?;
         tx.commit()?;
         Ok(true)
@@ -426,6 +459,54 @@ async fn update_domain(
         })
         .await?;
     Ok(Json(updated))
+}
+
+#[derive(Deserialize)]
+struct DeleteDomain {
+    /// The domain's name, typed by the person, so that it is meant.
+    name: String,
+}
+
+/// Deletes an archived domain for good, with its backups.
+async fn delete_domain(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Params(query): Params<DeleteDomain>,
+) -> Result<StatusCode, ApiError> {
+    require_system_admin(&caller)?;
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| ApiError::NotFound)?
+        .to_string();
+    removal_of_domain::delete(&state, caller.actor, id, query.name).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct SignInKey {
+    email: String,
+}
+
+/// For a person whose account was made anew in the same realm, and so is not
+/// linked by itself.
+async fn reset_sign_in(
+    State(state): State<Shared>,
+    caller: Caller,
+    Params(key): Params<SignInKey>,
+) -> Result<StatusCode, ApiError> {
+    require_system_admin(&caller)?;
+    let email = key.email.trim().to_lowercase();
+    state
+        .system
+        .call(move |conn| {
+            let tx = conn.transaction()?;
+            let id = users::reset_sign_in(&tx, &email)?.ok_or(ApiError::NotFound)?;
+            store::audit(&tx, &caller.actor, "user.sign_in_reset", &id, "")?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ----- members -----

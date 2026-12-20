@@ -28,6 +28,7 @@ use crate::{config::BackupConfig, docs, state::AppState, store};
 pub const PREFIX: &str = "split-brain-";
 /// The IDs of permanently removed documents, one per line.
 pub const REMOVAL_LIST: &str = "split-brain-removed.txt";
+pub const DOMAIN_REMOVAL_LIST: &str = "split-brain-removed-domains.txt";
 const STAGING: &str = ".backup-staging";
 const STATUS_FILE: &str = "backup-status.json";
 /// A half-written file this old was left by a run that died.
@@ -122,7 +123,16 @@ pub fn newest(dir: &Path, target: &str) -> io::Result<Option<Found>> {
 
 /// Reads the list of removed IDs from the share. A missing file is an empty list.
 pub fn read_removal_list(dir: &Path) -> io::Result<Vec<String>> {
-    match std::fs::read_to_string(dir.join(REMOVAL_LIST)) {
+    read_list(dir, REMOVAL_LIST)
+}
+
+/// The IDs of deleted domains, as the share knows them.
+pub fn read_domain_removal_list(dir: &Path) -> io::Result<Vec<String>> {
+    read_list(dir, DOMAIN_REMOVAL_LIST)
+}
+
+fn read_list(dir: &Path, name: &str) -> io::Result<Vec<String>> {
+    match std::fs::read_to_string(dir.join(name)) {
         Ok(text) => Ok(text
             .lines()
             .map(str::trim)
@@ -185,6 +195,48 @@ pub async fn refresh_removal_list(state: &AppState) -> Result<(), String> {
     .await;
     state.backups.record("removal-list", &result);
     result
+}
+
+/// Deletes every backup of a deleted domain and puts it on the share's list,
+/// so that restoring an older system backup does not bring it back.
+pub async fn purge_removed_domains(state: &AppState) {
+    let Some(config) = state.backups.config().cloned() else {
+        return;
+    };
+    let result = match state
+        .system
+        .call(|conn| store::removed_domain_ids(conn))
+        .await
+    {
+        Err(err) => Err(format!("could not read the deleted domains: {err:?}")),
+        Ok(ids) if ids.is_empty() => return,
+        Ok(ids) => {
+            for id in &ids {
+                state.backups.forget(id);
+            }
+            tokio::task::spawn_blocking(move || purge(&config.dir, &ids))
+                .await
+                .map_err(|err| err.to_string())
+                .and_then(|result| result)
+        }
+    };
+    state.backups.record("removed-domains", &result);
+}
+
+fn purge(dir: &Path, ids: &[String]) -> Result<(), String> {
+    publish(dir, DOMAIN_REMOVAL_LIST, |mut file| {
+        for id in ids {
+            writeln!(file, "{id}")?;
+        }
+        Ok(file)
+    })
+    .map_err(|err| format!("could not write the list of deleted domains: {err}"))?;
+    let found = list(dir).map_err(|err| format!("the share cannot be read: {err}"))?;
+    for backup in found.iter().filter(|backup| ids.contains(&backup.target)) {
+        std::fs::remove_file(&backup.path)
+            .map_err(|err| format!("{}: {err}", backup.path.display()))?;
+    }
+    Ok(())
 }
 
 // ----- zip, and age -----
@@ -342,6 +394,14 @@ impl Backups {
         self.persist(&saved);
     }
 
+    /// Drops the status of a target that no longer exists.
+    fn forget(&self, target: &str) {
+        let mut saved = self.saved.lock().unwrap_or_else(|p| p.into_inner());
+        if saved.targets.remove(target).is_some() {
+            self.persist(&saved);
+        }
+    }
+
     fn persist(&self, saved: &Saved) {
         let write = || -> io::Result<()> {
             let partial = self.status_file.with_extension("json.partial");
@@ -356,7 +416,7 @@ impl Backups {
 
 #[derive(Serialize)]
 pub struct TargetView {
-    /// `system`, `domain`, `removal-list` or `cleanup`.
+    /// `system`, `domain`, `removal-list`, `removed-domains` or `cleanup`.
     pub kind: &'static str,
     pub id: Option<String>,
     pub name: Option<String>,
@@ -420,6 +480,9 @@ pub async fn view(state: &AppState) -> View {
             Some(&domain.name),
             &domain.id,
         ));
+    }
+    if saved.targets.contains_key("removed-domains") {
+        targets.push(target("removed-domains", None, None, "removed-domains"));
     }
     if saved.targets.contains_key("cleanup") {
         targets.push(target("cleanup", None, None, "cleanup"));
@@ -488,11 +551,16 @@ pub async fn run_once(state: &Arc<AppState>) -> bool {
         .await
         .unwrap_or_default();
     for domain in domains {
-        note(
-            &domain.id,
-            backup_domain(state, &config, &work, &domain.id).await,
-        );
+        if state.is_deleted(&domain.id) {
+            continue;
+        }
+        let result = backup_domain(state, &config, &work, &domain.id).await;
+        if !state.is_deleted(&domain.id) {
+            note(&domain.id, result);
+        }
     }
+    // A domain deleted while this run was copying it may have been shipped.
+    purge_removed_domains(state).await;
     let retention = {
         let config = config.clone();
         tokio::task::spawn_blocking(move || delete_old(&config, OffsetDateTime::now_utc()))

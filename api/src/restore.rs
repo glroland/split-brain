@@ -128,6 +128,14 @@ fn restore_domain(
     };
     removed.extend(share_list(&options.share)?);
 
+    let mut deleted = share_domain_list(&options.share)?;
+    if live.exists() {
+        deleted.extend(ids_in(&live, "removed_domains")?);
+    }
+    if deleted.contains(id) {
+        return Err(format!("domain {id} was deleted for good"));
+    }
+
     let staged = work.join("domains").join(id);
     unpack_newest(options, work, id, &staged, say)?;
     apply_removals(&staged, &removed, say)?;
@@ -158,6 +166,7 @@ fn restore_system(
     // What the share knows about removals joins the restored list, so the
     // next backup's list is not shorter than the one before.
     let from_share = share_list(&options.share)?;
+    let deleted = share_domain_list(&options.share)?;
     let (domains, removed) = {
         let migrations = store::system_migrations();
         let db = Db::open(&staged_db, &store::as_refs(&migrations))?;
@@ -168,6 +177,15 @@ fn restore_system(
                 [id],
             )
             .map_err(|err| err.to_string())?;
+        }
+        // A domain deleted after this backup was made stays deleted.
+        for id in &deleted {
+            conn.execute(
+                "INSERT OR IGNORE INTO removed_domains (id) VALUES (?1)",
+                [id],
+            )
+            .map_err(|err| err.to_string())?;
+            store::delete_domain(&conn, id).map_err(|err| format!("{err:?}"))?;
         }
         let domains = store::domains(&conn).map_err(|err| format!("{err:?}"))?;
         let removed: BTreeSet<String> = store::removed_ids(&conn)
@@ -318,8 +336,15 @@ fn unpack(zip_path: &Path, dest: &Path) -> Result<(), String> {
 // ----- the removal list -----
 
 fn share_list(share: &Path) -> Result<BTreeSet<String>, String> {
-    let ids = backup::read_removal_list(share)
-        .map_err(|err| format!("could not read the removal list on the share: {err}"))?;
+    checked(backup::read_removal_list(share))
+}
+
+fn share_domain_list(share: &Path) -> Result<BTreeSet<String>, String> {
+    checked(backup::read_domain_removal_list(share))
+}
+
+fn checked(list: io::Result<Vec<String>>) -> Result<BTreeSet<String>, String> {
+    let ids = list.map_err(|err| format!("could not read the removal list on the share: {err}"))?;
     for id in &ids {
         if id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err(format!(
@@ -332,9 +357,13 @@ fn share_list(share: &Path) -> Result<BTreeSet<String>, String> {
 
 /// The IDs in a system database, which may be one from an older release.
 fn removed_in(path: &Path) -> Result<BTreeSet<String>, String> {
+    ids_in(path, "removed_documents")
+}
+
+fn ids_in(path: &Path, table: &str) -> Result<BTreeSet<String>, String> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|err| format!("{}: {err}", path.display()))?;
-    let mut statement = match conn.prepare("SELECT id FROM removed_documents") {
+    let mut statement = match conn.prepare(&format!("SELECT id FROM {table}")) {
         Ok(statement) => statement,
         // From before the list existed.
         Err(rusqlite::Error::SqliteFailure(_, Some(message)))
