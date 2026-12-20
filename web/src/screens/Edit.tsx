@@ -10,6 +10,7 @@ import { addImages, loaderFor } from "../images";
 import { CodeBar, FormatBar } from "../FormatBar";
 import { Link, Problem } from "../Link";
 import { MarkdownView } from "../MarkdownView";
+import { useOpenPath } from "../openPath";
 import { isTableKind, isTextKind, languageFor } from "../names";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Saved, type Summary } from "../types";
@@ -51,6 +52,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   const [status, setStatus] = useState<Status>({ kind: "saved" });
   const [notice, setNotice] = useState<string>();
   const images = useImages();
+  const openPath = useOpenPath(setNotice);
   const tree = useTree();
   const loadImage = useMemo(() => loaderFor(images, initial.path), [images, initial.path]);
   const [pane, setPane] = useState<"write" | "preview">("write");
@@ -243,7 +245,10 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
             </div>
           )}
           {isMarkdown && (
-            <FormatBar onFormat={(command) => editor.current?.format(command)} onImages={(files) => editor.current?.insertImages(files)} />
+            <FormatBar
+              onFormat={mode === "raw" ? (command) => editor.current?.format(command) : undefined}
+              onImages={(files) => editor.current?.insertImages(files)}
+            />
           )}
           <CodeBar kind={initial.type} editor={editor} />
           {isTable ? (
@@ -262,6 +267,7 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
                 findLinks={findLinks}
                 loadImage={isMarkdown ? loadImage : undefined}
                 addImages={isMarkdown ? putImages : undefined}
+                onOpenLink={(path) => void openPath(path).catch((failure) => setNotice(String(failure)))}
               />
               {isMarkdown && mode === "raw" && (
                 <div className="preview" aria-label="Preview">

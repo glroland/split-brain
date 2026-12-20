@@ -8,6 +8,7 @@ import { CodeBar, FormatBar } from "../FormatBar";
 import { addImages, loaderFor } from "../images";
 import { Problem } from "../Link";
 import { defaultTitle, isTableKind, isTextKind, join, kindOf, languageFor } from "../names";
+import { useOpenPath } from "../openPath";
 import { navigate, useLocation } from "../router";
 import { canWrite, type DocumentFull } from "../types";
 
@@ -112,6 +113,7 @@ export function Quick() {
   const ready = name.trim() !== "" && !problem;
   // Images go in the folder chosen now, and are linked from where the page will be saved.
   const images = useImages();
+  const openPath = useOpenPath((message) => setError(new Error(message)));
   const page = join(folder, quickFile(name));
   const loadImage = useMemo(() => loaderFor(images, page), [images, page]);
   async function putImages(files: File[]): Promise<string> {
@@ -227,7 +229,7 @@ export function Quick() {
       )}
       {error && <Problem error={error} />}
       {isMarkdown && (
-        <FormatBar onFormat={(command) => editor.current?.format(command)} onImages={(files) => editor.current?.insertImages(files)} />
+        <FormatBar onImages={(files) => editor.current?.insertImages(files)} />
       )}
       <CodeBar kind={kind} editor={editor} />
       {isTableKind(kind) && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
@@ -246,6 +248,7 @@ export function Quick() {
             findLinks={async () => []}
             loadImage={isMarkdown ? loadImage : undefined}
             addImages={isMarkdown ? putImages : undefined}
+            onOpenLink={(path) => void openPath(path).catch((failure) => setError(toError(failure)))}
           />
         </div>
       )}

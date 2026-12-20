@@ -9,6 +9,7 @@ import { encodePath } from "../links";
 import { FileBody, ReplaceFile, TextBody } from "../FileView";
 import { MarkdownView } from "../MarkdownView";
 import { folderOf, isTextKind } from "../names";
+import { useOpenPath } from "../openPath";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Summary } from "../types";
 
@@ -30,18 +31,11 @@ export function DocumentView({ id }: { id: string }) {
   const [notice, setNotice] = useState<string>();
   const [problem, setProblem] = useState<Error>();
 
+  const openPath = useOpenPath(setNotice);
   async function open(path: string) {
     setProblem(undefined);
     try {
-      const page = await api.get<{ items: Summary[] }>(`/domains/${domain.id}/documents`, {
-        query: { prefix: path, limit: 5 },
-      });
-      const found = page.items.find((item) => item.path === path);
-      if (found) navigate(`${base}/doc/${found.id}`);
-      else if (canWrite(domain) && path.toLowerCase().endsWith(".md")) {
-        const folder = path.split("/").slice(0, -1).join("/");
-        navigate(`${base}/browse/${encodePath(folder)}?new=${encodeURIComponent(path)}`);
-      } else setNotice(`${path} does not exist.`);
+      await openPath(path);
     } catch (failure) {
       setProblem(failure instanceof Error ? failure : new Error(String(failure)));
     }

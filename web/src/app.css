@@ -667,59 +667,8 @@ label input {
   background: var(--border-strong);
 }
 
-.editor[data-mode="visual"] .cm-scroller {
-  font-family: inherit;
-}
 
-.editor[data-mode="visual"] .cm-content {
-  font-family: inherit;
-  line-height: 1.7;
-  padding: 1rem 1.25rem;
-}
 
-.editor[data-mode="visual"] .sb-h1 { font-size: 2em; font-weight: 700; line-height: 1.3; padding-bottom: 0.2em; border-bottom: 1px solid var(--border-strong); }
-.editor[data-mode="visual"] .sb-h2 { font-size: 1.55em; font-weight: 700; line-height: 1.3; padding-bottom: 0.15em; border-bottom: 1px solid var(--border); }
-.editor[data-mode="visual"] .sb-h3 { font-size: 1.25em; font-weight: 700; }
-.editor[data-mode="visual"] .sb-h4,
-.editor[data-mode="visual"] .sb-h5,
-.editor[data-mode="visual"] .sb-h6 { font-size: 1.05em; font-weight: 700; }
-.editor[data-mode="visual"] .sb-strong { font-weight: 700; }
-.editor[data-mode="visual"] .sb-em { font-style: italic; }
-.editor[data-mode="visual"] .sb-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.9em;
-  padding: 0.1em 0.35em;
-  border-radius: 4px;
-  background: var(--surface-2);
-}
-.editor[data-mode="visual"] .sb-codeblock {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.9em;
-  padding-left: 0.9rem;
-  background: var(--surface-2);
-}
-.editor[data-mode="visual"] .sb-link { color: var(--accent-text); text-decoration: underline; }
-.editor[data-mode="visual"] .sb-quote {
-  border-left: 4px solid var(--accent);
-  padding-left: 0.9rem;
-  font-style: italic;
-  opacity: 0.85;
-}
-.editor[data-mode="visual"] .sb-hr { border-bottom: 2px solid var(--border-strong); }
-.editor[data-mode="visual"] .sb-bullet { display: inline-block; width: 1em; font-weight: 700; }
-.editor[data-mode="visual"] .sb-check { margin: 0 0.4em 0 0; vertical-align: middle; width: 1em; height: 1em; cursor: pointer; }
-.editor[data-mode="visual"] .sb-done { text-decoration: line-through; opacity: 0.6; }
-.editor[data-mode="visual"] .sb-image-shown {
-  display: inline-block;
-  max-width: 100%;
-  vertical-align: top;
-}
-.editor .sb-img {
-  display: block;
-  max-width: 100%;
-  max-height: 24rem;
-  border-radius: 4px;
-}
 .markdown img.md-image {
   display: block;
   max-width: 100%;
@@ -733,23 +682,6 @@ label input {
   font-size: 0.9em;
   background: var(--selected);
 }
-.editor[data-mode="visual"] .sb-image {
-  display: inline-block;
-  padding: 0 0.5em;
-  border-radius: 999px;
-  font-size: 0.9em;
-  background: var(--selected);
-}
-.editor[data-mode="visual"] .sb-table { overflow-x: auto; margin: 0.5rem 0; cursor: text; }
-.editor[data-mode="visual"] .sb-table table { border-collapse: collapse; min-width: 50%; }
-.editor[data-mode="visual"] .sb-table th,
-.editor[data-mode="visual"] .sb-table td {
-  border: 1px solid var(--border-strong);
-  padding: 0.3rem 0.7rem;
-  text-align: left;
-}
-.editor[data-mode="visual"] .sb-table th { background: var(--surface-2); }
-.editor[data-mode="visual"] .sb-table tbody tr:nth-child(even) { background: var(--hover); }
 
 
 .preview {

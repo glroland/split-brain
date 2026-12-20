@@ -22,12 +22,12 @@ const buttons: [MarkupCommand | "|", string, string][] = [
   ["rule", "―", "Divider"],
 ];
 
-/** Buttons that add or remove markdown around the selection, and add images. */
-export function FormatBar({ onFormat, onImages }: { onFormat: (command: MarkupCommand) => void; onImages?: (files: File[]) => void }) {
+/** Buttons that add or remove markdown around the selection, and add images. The visual view has its own, so takes only images. */
+export function FormatBar({ onFormat, onImages }: { onFormat?: (command: MarkupCommand) => void; onImages?: (files: File[]) => void }) {
   const picker = useRef<HTMLInputElement>(null);
   return (
     <div className="format" role="toolbar" aria-label="Formatting">
-      {buttons.map(([command, shown, label], i) =>
+      {onFormat && buttons.map(([command, shown, label], i) =>
         command === "|" ? (
           <span key={i} className="sep" aria-hidden="true" />
         ) : (
@@ -46,7 +46,7 @@ export function FormatBar({ onFormat, onImages }: { onFormat: (command: MarkupCo
       )}
       {onImages && (
         <>
-          <span className="sep" aria-hidden="true" />
+          {onFormat && <span className="sep" aria-hidden="true" />}
           <button
             type="button"
             aria-label="Add image"
@@ -54,7 +54,7 @@ export function FormatBar({ onFormat, onImages }: { onFormat: (command: MarkupCo
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => picker.current?.click()}
           >
-            🖼
+            {onFormat ? "🖼" : "🖼 Add image"}
           </button>
           <input
             ref={picker}

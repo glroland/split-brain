@@ -90,6 +90,9 @@ describe("Edit", () => {
     stubApi([work], (call) => (call.method === "GET" && call.path === docPath ? original : undefined));
     render(<App auth={auth} />);
     await screen.findByLabelText("Document text");
+    // The visual view has its own toolbar; these buttons are the raw view's.
+    expect(screen.queryByRole("button", { name: "Bold" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toBe("bold!");
   });

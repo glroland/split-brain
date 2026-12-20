@@ -14,13 +14,14 @@ import { lintGutter } from "@codemirror/lint";
 import { foldGutter, foldKeymap, indentOnInput, StreamLanguage, syntaxHighlighting, bracketMatching } from "@codemirror/language";
 import { type Extension, Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { useEffect, useImperativeHandle, useRef } from "react";
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef } from "react";
 import { codeHighlight } from "./highlight";
 import { formatJson, problemMarks } from "./lint";
 import { relativeLink } from "./links";
 import type { EditorLanguage } from "./names";
 import { applyMarkup, type MarkupCommand } from "./markup";
-import { imageSource, visualMarkdown } from "./visual";
+
+const VisualEditor = lazy(() => import("./visual/VisualEditor"));
 
 export type EditorMode = "visual" | "raw";
 
@@ -43,8 +44,7 @@ export interface LinkTarget {
   path: string;
 }
 
-interface Props {
-  ref?: React.Ref<EditorHandle>;
+export interface EditorProps {
   initialValue: string;
   /** Visual hides the markup; raw shows the text as it is saved. */
   mode: EditorMode;
@@ -60,6 +60,51 @@ interface Props {
   loadImage?(target: string): Promise<string | null>;
   /** Stores pasted or dropped images and answers the markdown that shows them. Without it, images are left to the browser. */
   addImages?(files: File[]): Promise<string>;
+  /** Opens the document at a path, when a link to it is followed in the visual view. */
+  onOpenLink?(path: string): void;
+}
+
+type Props = EditorProps & { ref?: React.Ref<EditorHandle> };
+
+/**
+ * The editor for one document: Milkdown for the visual view of markdown,
+ * CodeMirror for everything else. Both work on the same text.
+ */
+export function Editor({ ref, ...props }: Props) {
+  const visual = (props.language ?? "markdown") === "markdown" && props.mode === "visual";
+  const text = useRef(props.initialValue);
+  const inner = useRef<EditorHandle>(null);
+  const wantsFocus = useRef(false);
+  const shared: EditorProps = {
+    ...props,
+    initialValue: text.current,
+    onChange(next) {
+      text.current = next;
+      props.onChange(next);
+    },
+  };
+
+  useImperativeHandle(ref, () => ({
+    setValue(value) {
+      text.current = value;
+      inner.current?.setValue(value);
+    },
+    focus() {
+      wantsFocus.current = true;
+      inner.current?.focus();
+    },
+    insertImages: (files) => inner.current?.insertImages(files),
+    format: (command) => inner.current?.format(command),
+    formatJson: () => inner.current?.formatJson(),
+  }));
+
+  return visual ? (
+    <Suspense fallback={<p role="status">Loading the editor…</p>}>
+      <VisualEditor ref={inner} wantsFocus={wantsFocus} {...shared} />
+    </Suspense>
+  ) : (
+    <CodeEditor ref={inner} {...shared} />
+  );
 }
 
 const imagesIn = (list: FileList | null | undefined) => [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
@@ -93,14 +138,12 @@ function codeLanguage(kind: Exclude<EditorLanguage, "markdown" | "plain">): Exte
 }
 
 /** CodeMirror 6, with `[[` offering documents and inserting an ordinary link. */
-export function Editor({ ref, initialValue, mode, language = "markdown", from, onChange, onSave, findLinks, loadImage, addImages }: Props) {
-  const isMarkdown = language === "markdown";
+function CodeEditor({ ref, initialValue, language = "markdown", from, onChange, onSave, findLinks, addImages }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const style = useRef(new Compartment());
   const syntax = useRef(new Compartment());
-  const latest = useRef({ onChange, onSave, findLinks, from, loadImage, addImages });
-  latest.current = { onChange, onSave, findLinks, from, loadImage, addImages };
+  const latest = useRef({ onChange, onSave, findLinks, from, addImages });
+  latest.current = { onChange, onSave, findLinks, from, addImages };
 
   /** Stores the images and puts their markdown in the text at `at`, or where the cursor is. */
   const putImages = (files: File[], at?: number) => {
@@ -191,7 +234,6 @@ export function Editor({ ref, initialValue, mode, language = "markdown", from, o
           history(),
           syntax.current.of(syntaxFor(language)),
           EditorView.lineWrapping,
-          imageSource.of((target) => latest.current.loadImage?.(target) ?? Promise.resolve(null)),
           // Pasted and dropped images become documents beside the page.
           EditorView.domEventHandlers({
             paste(event) {
@@ -209,7 +251,6 @@ export function Editor({ ref, initialValue, mode, language = "markdown", from, o
               return true;
             },
           }),
-          style.current.of(isMarkdown && mode === "visual" ? visualMarkdown : []),
           keymap.of([
             { key: "Mod-s", run: () => (latest.current.onSave(), true) },
             ...defaultKeymap,
@@ -231,13 +272,9 @@ export function Editor({ ref, initialValue, mode, language = "markdown", from, o
   }, []);
 
   useEffect(() => {
-    view.current?.dispatch({ effects: style.current.reconfigure(isMarkdown && mode === "visual" ? visualMarkdown : []) });
-  }, [mode, isMarkdown]);
-
-  useEffect(() => {
     view.current?.dispatch({ effects: syntax.current.reconfigure(syntaxFor(language)) });
     // `syntaxFor` only reads refs, so a change of language is the only reason to redo it.
   }, [language]);
 
-  return <div className="editor" data-mode={isMarkdown ? mode : "raw"} data-language={language} ref={host} />;
+  return <div className="editor" data-mode="raw" data-language={language} ref={host} />;
 }
