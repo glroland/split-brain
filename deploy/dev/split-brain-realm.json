@@ -72,6 +72,29 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "split-brain-agent-test-long",
+      "name": "Split Brain test agent with long-lived tokens",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "__AGENT_TEST_SECRET__",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "attributes": { "access.token.lifespan": "28800" },
+      "protocolMappers": [
+        {
+          "name": "split-brain-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "split-brain-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [

@@ -126,6 +126,8 @@ pub struct AuthConfig {
     pub ca_file: Option<PathBuf>,
     /// The longest an access token may live, in seconds.
     pub max_token_lifetime: u64,
+    /// The same for an agent's own token, which may live longer.
+    pub max_agent_token_lifetime: u64,
 }
 
 impl AuthConfig {
@@ -147,6 +149,7 @@ pub enum Transport {
 
 const DEFAULT_LISTEN: &str = "0.0.0.0:8443";
 const DEFAULT_MAX_TOKEN_LIFETIME: u64 = 300;
+const DEFAULT_MAX_AGENT_TOKEN_LIFETIME: u64 = 8 * 60 * 60;
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
@@ -180,16 +183,20 @@ impl Config {
         let text = |name: &str| get(name).filter(|value| !value.is_empty());
         let url = required_text(&text, "SPLIT_BRAIN_KEYCLOAK_URL")?;
         let realm = required_text(&text, "SPLIT_BRAIN_KEYCLOAK_REALM")?;
-        let max_token_lifetime = match text("SPLIT_BRAIN_MAX_TOKEN_LIFETIME") {
-            None => DEFAULT_MAX_TOKEN_LIFETIME,
+        let seconds = |name: &str, default: u64| match text(name) {
+            None => Ok(default),
             Some(value) => value
                 .parse()
                 .ok()
                 .filter(|seconds| *seconds > 0)
-                .ok_or_else(|| {
-                    format!("SPLIT_BRAIN_MAX_TOKEN_LIFETIME {value:?} is not a number of seconds")
-                })?,
+                .ok_or_else(|| format!("{name} {value:?} is not a number of seconds")),
         };
+        let max_token_lifetime =
+            seconds("SPLIT_BRAIN_MAX_TOKEN_LIFETIME", DEFAULT_MAX_TOKEN_LIFETIME)?;
+        let max_agent_token_lifetime = seconds(
+            "SPLIT_BRAIN_MAX_AGENT_TOKEN_LIFETIME",
+            DEFAULT_MAX_AGENT_TOKEN_LIFETIME,
+        )?;
         let auth = AuthConfig {
             issuer: format!("{}/realms/{realm}", url.trim_end_matches('/')),
             audience: text("SPLIT_BRAIN_API_CLIENT_ID").unwrap_or_else(|| "split-brain-api".into()),
@@ -197,6 +204,7 @@ impl Config {
                 .unwrap_or_else(|| "split-brain-web".into()),
             ca_file: path("SPLIT_BRAIN_KEYCLOAK_CA_FILE"),
             max_token_lifetime,
+            max_agent_token_lifetime,
         };
         let backup = backup_from(&path, &text)?;
         let insecure = matches!(transport, Transport::InsecureHttp);
@@ -395,6 +403,7 @@ mod tests {
         assert_eq!(config.auth.audience, "split-brain-api");
         assert_eq!(config.auth.web_client, "split-brain-web");
         assert_eq!(config.auth.max_token_lifetime, 300);
+        assert_eq!(config.auth.max_agent_token_lifetime, 28800);
         assert!(
             config
                 .auth
@@ -429,14 +438,16 @@ mod tests {
 
     #[test]
     fn rejects_a_bad_token_lifetime() {
-        for value in ["0", "five", "-1"] {
-            let error = load(&[
-                ("SPLIT_BRAIN_INSECURE_HTTP", "true"),
-                ("SPLIT_BRAIN_MAX_TOKEN_LIFETIME", value),
-            ])
-            .err()
-            .unwrap();
-            assert!(error.contains("SPLIT_BRAIN_MAX_TOKEN_LIFETIME"), "{error}");
+        for name in [
+            "SPLIT_BRAIN_MAX_TOKEN_LIFETIME",
+            "SPLIT_BRAIN_MAX_AGENT_TOKEN_LIFETIME",
+        ] {
+            for value in ["0", "five", "-1"] {
+                let error = load(&[("SPLIT_BRAIN_INSECURE_HTTP", "true"), (name, value)])
+                    .err()
+                    .unwrap();
+                assert!(error.contains(name), "{error}");
+            }
         }
     }
 

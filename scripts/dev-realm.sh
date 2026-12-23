@@ -18,7 +18,7 @@ source .dev/secrets.env
 (umask 077 && sed \
     -e "s/__ADMIN_PASSWORD__/$DEV_ADMIN_PASSWORD/" \
     -e "s/__USER_PASSWORD__/$DEV_USER_PASSWORD/" \
-    -e "s/__AGENT_TEST_SECRET__/$DEV_AGENT_TEST_SECRET/" \
+    -e "s/__AGENT_TEST_SECRET__/$DEV_AGENT_TEST_SECRET/g" \
     deploy/dev/split-brain-realm.json >.dev/realm/split-brain-realm.json)
 chmod 644 .dev/realm/split-brain-realm.json
 chmod 755 .dev/realm

@@ -4,6 +4,7 @@
 use std::net::TcpListener;
 
 use axum_server::Handle;
+use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use split_brain_api::{
@@ -101,6 +102,16 @@ impl Realm {
         .await
     }
 
+    /// An agent whose client is set up as `setup-keycloak.sh` sets one up.
+    async fn long_lived_agent(&self) -> String {
+        self.token(&[
+            ("grant_type", "client_credentials"),
+            ("client_id", "split-brain-agent-test-long"),
+            ("client_secret", &setting("SPLIT_BRAIN_TEST_AGENT_SECRET")),
+        ])
+        .await
+    }
+
     async fn person_through_agent_client(&self) -> String {
         self.person(
             "split-brain-agent-test",
@@ -139,6 +150,7 @@ impl Api {
                 web_client: "split-brain-web".into(),
                 ca_file: Some(setting("SPLIT_BRAIN_TEST_KEYCLOAK_CA_FILE").into()),
                 max_token_lifetime: 300,
+                max_agent_token_lifetime: 28800,
             },
             backup: None,
             chat: None,
@@ -251,6 +263,35 @@ async fn real_tokens_for_agents_and_apps() {
 
 #[tokio::test]
 #[ignore = "needs the Keycloak that make test-keycloak starts"]
+async fn a_real_agent_token_may_live_for_eight_hours() {
+    let realm = Realm::new();
+    let api = Api::start().await;
+    let token = realm.long_lived_agent().await;
+    let payload = token.split('.').nth(1).unwrap();
+    let payload = BASE64_URL_SAFE_NO_PAD.decode(payload).unwrap();
+    let claims: Value = serde_json::from_slice(&payload).unwrap();
+    // The realm's own limits have not cut it short.
+    assert_eq!(
+        claims["exp"].as_u64().unwrap() - claims["iat"].as_u64().unwrap(),
+        28800
+    );
+
+    let (status, _) = api
+        .call(
+            reqwest::Method::POST,
+            "/agents",
+            &realm.admin().await,
+            Some(json!({ "name": "test-long" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, me) = api.get("/me", &token).await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    assert_eq!(me["actor"], "agent:test-long");
+}
+
+#[tokio::test]
+#[ignore = "needs the Keycloak that make test-keycloak starts"]
 async fn tokens_for_another_audience_or_realm_are_refused() {
     let realm = Realm::new();
     let api = Api::start().await;
@@ -268,6 +309,7 @@ async fn tokens_for_another_audience_or_realm_are_refused() {
             web_client: "split-brain-web".into(),
             ca_file: Some(setting("SPLIT_BRAIN_TEST_KEYCLOAK_CA_FILE").into()),
             max_token_lifetime: 300,
+            max_agent_token_lifetime: 28800,
         },
         backup: None,
         chat: None,

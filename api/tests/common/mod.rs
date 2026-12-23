@@ -102,6 +102,7 @@ impl Realm {
             web_client: WEB.into(),
             ca_file: None,
             max_token_lifetime: 300,
+            max_agent_token_lifetime: 28800,
         }
     }
 

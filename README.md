@@ -122,6 +122,34 @@ images to the node: it downloads the tarballs that build archived in Jenkins
 
 `deploy/sso-logout.sh` signs everyone out of a realm.
 
+### Agents
+
+1. Run `deploy/setup-keycloak.sh` and name the agent. It makes the client
+   `split-brain-agent-<name>`, whose tokens last 8 hours.
+2. In each cluster, a system admin registers `<name>` under System, Agents, and
+   a domain admin grants it read or read-write on the domain's Members screen.
+3. Copy the client secret from its Credentials tab in Keycloak to
+   `~/.config/split-brain/<name>.secret`, readable only by you (`chmod 600`).
+
+Your own agents ask Keycloak for a token with the client credentials grant, send
+it as a bearer token, and ask again when it expires.
+`scripts/agent-token.sh <ocp|k3s> <name>` prints one.
+
+Claude Code can fetch one each time it connects. Use the full path to the
+script, and the address of the MCP server:
+
+```sh
+claude mcp add-json --scope user split-brain '{"type":"http",
+  "url":"https://split-brain.example.com/mcp",
+  "headersHelper":"/path/to/split-brain/scripts/agent-token.sh k3s <name> --header"}'
+```
+
+A session open for more than 8 hours has to reconnect (`/mcp`).
+
+To cut an agent off at once, disable it under System, Agents on **both**
+clusters. Disabling its client or replacing its secret in Keycloak stops new
+tokens, but those already issued work until they expire.
+
 For pulling images, `create-secrets.sh` asks for the path of the registry's pull
 secret YAML and saves it as `split-brain-<ocp|k3s>-pull-secret`, which the
 values files name. Keep that file outside the repository.

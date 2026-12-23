@@ -39,6 +39,20 @@ pub struct Claims {
     pub resource_access: HashMap<String, ClientRoles>,
 }
 
+impl Claims {
+    /// Whether Keycloak issued this to `client` on the client's own credentials.
+    fn is_own_token_of(&self, client: &str) -> bool {
+        self.preferred_username.as_deref() == Some(format!("service-account-{client}").as_str())
+    }
+
+    /// Whether this is an agent's own token, rather than a person's.
+    fn is_agents_own(&self, config: &AuthConfig) -> bool {
+        self.azp.as_deref().is_some_and(|client| {
+            Caller::agent_name(client, config).is_some() && self.is_own_token_of(client)
+        })
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
 pub struct ClientRoles {
     #[serde(default)]
@@ -107,10 +121,15 @@ impl Verifier {
             .iat
             .and_then(|iat| claims.exp.checked_sub(iat))
             .ok_or_else(|| invalid("token has no issue time"))?;
-        if lifetime > self.config.max_token_lifetime {
+        let allowed = if claims.is_agents_own(&self.config) {
+            self.config.max_agent_token_lifetime
+        } else {
+            self.config.max_token_lifetime
+        };
+        if lifetime > allowed {
             tracing::warn!(
                 lifetime,
-                allowed = self.config.max_token_lifetime,
+                allowed,
                 "token refused: it lives longer than allowed"
             );
             return Err(invalid("token lives longer than allowed"));
@@ -228,8 +247,7 @@ impl Caller {
             .azp
             .clone()
             .ok_or(ApiError::Unauthorized("token names no client"))?;
-        let own_token = claims.preferred_username.as_deref()
-            == Some(format!("service-account-{client}").as_str());
+        let own_token = claims.is_own_token_of(&client);
         let address = claims.email.map(|email| email.trim().to_lowercase());
         let (email, unverified_email) = match claims.email_verified {
             Some(true) => (address, None),

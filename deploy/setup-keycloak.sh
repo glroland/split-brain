@@ -193,8 +193,9 @@ elif [[ $status != 200 ]]; then
 fi
 role=$(cat "$work/out")
 
-# The API refuses tokens that live longer than 300 seconds. Tokens carry only
-# the roles each client is allowed, not everything the user holds in the realm.
+# The API refuses a person's token that lives longer than 300 seconds, and an
+# agent's own that lives longer than 8 hours. Tokens carry only the roles each
+# client is allowed, not everything the user holds in the realm.
 client split-brain-web "$(jq -n --arg url "$web/" --arg origin "$origin" '{
     publicClient: true, standardFlowEnabled: true, implicitFlowEnabled: false,
     directAccessGrantsEnabled: false, serviceAccountsEnabled: false, fullScopeAllowed: false,
@@ -208,7 +209,7 @@ must POST "realms/$realm/clients/$web_id/scope-mappings/clients/$api" "[$role]"
 
 for agent in ${agents[@]+"${agents[@]}"}; do
     client "split-brain-agent-$agent" "{$off, \"publicClient\": false, \"serviceAccountsEnabled\": true,
-        \"fullScopeAllowed\": false, \"attributes\": {\"access.token.lifespan\": \"300\"}}"
+        \"fullScopeAllowed\": false, \"attributes\": {\"access.token.lifespan\": \"28800\"}}"
     audience "$(client_id "split-brain-agent-$agent")"
 done
 

@@ -84,6 +84,38 @@ async fn requests_without_a_good_token_are_refused() {
 }
 
 #[tokio::test]
+async fn only_an_agents_own_token_may_live_for_hours() {
+    let api = Api::start("agent-lifetime").await;
+    api.register_agent("bot").await;
+    let realm = &api.realm;
+    let agent = |seconds: u64| {
+        let issued = now();
+        realm.sign(&json!({
+            "iss": realm.issuer,
+            "aud": AUDIENCE,
+            "sub": "service-bot",
+            "azp": "split-brain-agent-bot",
+            "preferred_username": "service-account-split-brain-agent-bot",
+            "iat": issued,
+            "exp": issued + seconds,
+        }))
+    };
+    assert_eq!(api.get("/me", &agent(8 * 60 * 60)).await.0, OK);
+    assert_eq!(
+        api.get("/me", &agent(8 * 60 * 60 + 1)).await.0,
+        UNAUTHORIZED
+    );
+
+    // A person keeps the short limit, however they signed in.
+    for client in [WEB, "split-brain-agent-bot"] {
+        let mut claims = realm.user_claims(client, "u1", "a@example.com");
+        claims["exp"] = json!(now() + 3600);
+        let (status, _) = api.get("/me", &realm.sign(&claims)).await;
+        assert_eq!(status, UNAUTHORIZED, "{client}");
+    }
+}
+
+#[tokio::test]
 async fn a_refused_token_asks_for_a_bearer_token() {
     let api = Api::start("challenge").await;
     let response = reqwest::get(format!("{}/me", api.base)).await.unwrap();
