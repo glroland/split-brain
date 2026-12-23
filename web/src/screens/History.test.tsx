@@ -44,6 +44,17 @@ describe("History", () => {
     expect(screen.getAllByLabelText(/Changes at/).length).toBeGreaterThan(1);
   });
 
+  it("leaves git's header lines out of the differences", async () => {
+    const diff = "diff --git a/a.md b/a.md\nindex 111..222 100644\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n--- old rule\n+new\n";
+    stubApi([work], (call) => {
+      if (call.path === docUrl) return document(id, "a.md", "A note", "", { version: "v3" });
+      if (call.path === `${docUrl}/revisions`) return { items: [group([revision("c1", "update", "v1", { diff })])] };
+    });
+    render(<App auth={auth} />);
+    // A removed line that itself starts with dashes stays.
+    expect((await screen.findByLabelText(/Changes at/)).textContent).toBe("@@ -1 +1 @@\n--- old rule\n+new\n");
+  });
+
   it("names authors by email when the API sends it", async () => {
     stubApi([{ ...work, role: "admin" }], (call) => {
       if (call.path === docUrl) return document(id, "a.md", "A note", "", { version: "v3" });
