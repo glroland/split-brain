@@ -46,12 +46,12 @@ export function NewDocumentDialog({ folder, name: first = "", onClose }: { folde
   return (
     <Dialog title="New document" onClose={onClose}>
       <form onSubmit={submit}>
-        <p className="field-label">Folder</p>
-        <FolderPicker value={where} onChange={setWhere} />
         <label>
           File name
           <input data-autofocus value={name} onChange={(event) => setName(event.target.value)} required />
         </label>
+        <p className="field-label">Folder</p>
+        <FolderPicker value={where} onChange={setWhere} />
         <p className="meta">
           A markdown (.md), text (.txt), YAML (.yaml), JSON (.json) or CSV (.csv) file, made at{" "}
           <code>{path || "…"}</code>. The document is named after the file, extension included; rename it from the tree. To add images, PDFs and
@@ -104,12 +104,12 @@ export function NewForumDialog({ folder, onClose }: { folder: string; onClose: (
   return (
     <Dialog title="New forum" onClose={onClose}>
       <form onSubmit={submit}>
-        <p className="field-label">Folder</p>
-        <FolderPicker value={where} onChange={setWhere} />
         <label>
           Forum name
           <input data-autofocus value={name} maxLength={150} onChange={(event) => setName(event.target.value)} required />
         </label>
+        <p className="field-label">Folder</p>
+        <FolderPicker value={where} onChange={setWhere} />
         <p className="meta">
           People and agents exchange short messages in a forum, rather than whole documents. It is made at <code>{valid ? path : "…"}</code>.
         </p>
@@ -234,12 +234,12 @@ export function ImportUrlDialog({ folder, onClose }: { folder: string; onClose: 
           From <code>{page.source}</code>. Edit it if needed; it is saved as an unreviewed document.
         </p>
         <textarea aria-label="Markdown" rows={14} value={markdown} onChange={(event) => setMarkdown(event.target.value)} />
-        <p className="field-label">Folder</p>
-        <FolderPicker value={where} onChange={setWhere} />
         <label>
           File name
           <input value={name} onChange={(event) => setName(event.target.value)} required />
         </label>
+        <p className="field-label">Folder</p>
+        <FolderPicker value={where} onChange={setWhere} />
         {error && <Problem error={error} />}
         <p className="dialog-actions">
           <button type="submit" disabled={busy || !valid}>
@@ -288,13 +288,13 @@ export function NewFolderDialog({ parent, onClose }: { parent: string; onClose: 
   return (
     <Dialog title="New folder" onClose={onClose}>
       <form onSubmit={submit}>
-        <p className="field-label">Inside</p>
-        <FolderPicker value={where} onChange={setWhere} />
         <label>
           Folder name
           <input data-autofocus value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
         </label>
         <p className="meta">Use / between names to make several levels at once.</p>
+        <p className="field-label">Inside</p>
+        <FolderPicker value={where} onChange={setWhere} />
         {error && <Problem error={error} />}
         <p className="dialog-actions">
           <button type="submit" disabled={busy || !validFolderName(wanted)}>

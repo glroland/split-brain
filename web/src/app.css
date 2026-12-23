@@ -1269,10 +1269,13 @@ button.tag {
   color: var(--text);
   box-shadow: 0 12px 40px var(--shadow);
   outline: none;
+  /* Dialogs sit outside main, so they set the app's text size themselves. */
+  font-size: 0.8125rem;
 }
 
 .dialog h2 {
   margin-top: 0;
+  font-size: 1.15rem;
   overflow-wrap: anywhere;
 }
 
@@ -1326,6 +1329,7 @@ button.tag {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 8px 24px var(--shadow);
+  font-size: 0.8125rem;
 }
 
 .context-menu button {
