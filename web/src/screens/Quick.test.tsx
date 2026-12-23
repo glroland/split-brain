@@ -182,7 +182,7 @@ describe("the header", () => {
     expect(screen.getByLabelText("Document text").getAttribute("data-language")).toBe("html");
     for (const [file, kind, language] of [
       ["a.toml", "toml", "toml"], ["a.ini", "config", "config"], ["a.xml", "xml", "xml"], ["a.jsonl", "jsonl", "jsonl"],
-      ["a.tex", "latex", "latex"], ["a.rst", "rst", "plain"], ["a.ics", "calendar", "plain"], ["a.diff", "diff", "diff"],
+      ["a.tex", "latex", "latex"], ["a.rst", "rst", "plain"], ["a.diff", "diff", "diff"],
     ] as const) {
       fireEvent.focus(name);
       fireEvent.change(name, { target: { value: file } });

@@ -30,8 +30,6 @@ const TYPES = [
   { group: "Data", kind: "config", label: "Config (INI)", ext: "ini" },
   { group: "Web", kind: "html", label: "HTML", ext: "html" },
   { group: "Web", kind: "css", label: "CSS", ext: "css" },
-  { group: "Other", kind: "calendar", label: "Calendar", ext: "ics" },
-  { group: "Other", kind: "contact", label: "Contact", ext: "vcf" },
   { group: "Other", kind: "diff", label: "Diff", ext: "diff" },
 ];
 const GROUPS = ["Writing", "Data", "Web", "Other"];

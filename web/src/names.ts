@@ -49,8 +49,6 @@ const TEXT_EXTENSIONS: Record<string, string> = {
   asciidoc: "asciidoc",
   tex: "latex",
   bib: "latex",
-  ics: "calendar",
-  vcf: "contact",
   diff: "diff",
   patch: "diff",
 };
@@ -95,8 +93,6 @@ const BADGES: Record<string, [code: string, family: string]> = {
   toml: ["TML", "data"],
   config: ["CFG", "data"],
   xml: ["XML", "data"],
-  calendar: ["ICS", "data"],
-  contact: ["VCF", "data"],
   html: ["HTM", "web"],
   css: ["CSS", "web"],
   diff: ["DIF", "web"],

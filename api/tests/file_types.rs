@@ -277,8 +277,6 @@ async fn a_text_document_is_read_edited_and_searched_as_text() {
         ("l.rst", "rst"),
         ("m.adoc", "asciidoc"),
         ("n.tex", "latex"),
-        ("o.ics", "calendar"),
-        ("p.vcf", "contact"),
         ("q.patch", "diff"),
     ] {
         assert_eq!(s.create_text(path, "x\n").await["type"], kind);
