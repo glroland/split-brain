@@ -18,7 +18,7 @@ image:
 # cannot reach the registry. image.tag is the Jenkins build number.
 jenkins:
   url: http://build.home.glroland.com:8080
-  job: split-brain
+  job: Split Brain
 
 ingress:
   enabled: true

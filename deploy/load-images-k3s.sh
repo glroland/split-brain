@@ -40,7 +40,8 @@ components="api web mcp"
 value() { # file section key
     awk -v section="$2:" -v key="$3:" '
         /^[^ #]/ { inside = ($1 == section) }
-        inside && /^  [^ #]/ && $1 == key { gsub(/"/, "", $2); print $2; exit }
+        inside && /^  [^ #]/ && $1 == key {
+            sub(/^ *[^ ]+ */, ""); sub(/ +#.*/, ""); sub(/ +$/, ""); gsub(/"/, ""); print; exit }
     ' "$1"
 }
 setting() { # section key -> values-k3s.yaml, else values.yaml
@@ -113,7 +114,7 @@ ask jenkins_password "Jenkins password (or API token) for $JENKINS_USER" silent
 
 build_url=$jenkins_url
 IFS=/ read -r -a job_parts <<<"$job"
-for part in "${job_parts[@]}"; do build_url+=/job/$part; done
+for part in "${job_parts[@]}"; do build_url+=/job/${part// /%20}; done
 build_url+=/$tag
 
 # The credentials go in on stdin (curl --config), not in the process list.
