@@ -108,7 +108,7 @@ function GroupView({
   return (
     <li className="group">
       <p>
-        <strong>{actorLabel(group.author, me)}</strong>
+        <strong>{group.author_email ?? actorLabel(group.author, me)}</strong>
         {group.via && ` via ${group.via}`} · {summary}
         {many && ` (${group.revisions.length} saves)`} · <span className="meta">{when(group.to)}</span>
         {newest?.merged && <span className="badge">merged</span>}

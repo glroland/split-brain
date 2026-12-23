@@ -2,6 +2,7 @@ import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, us
 import { address } from "./base";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { NewFolderDialog } from "./CreateDialogs";
+import { Dialog } from "./Dialog";
 import { MoveDialog, PropertiesDialog, TrashDocumentDialog, TrashFolderDialog } from "./TreeDialogs";
 import { useDomain, useSession, useTree } from "./context";
 import { moveDocument } from "./documentActions";
@@ -23,7 +24,7 @@ const toError = (failure: unknown) => (failure instanceof Error ? failure : new 
 
 type Target = { folder: string } | { doc: Summary };
 
-type Dialog =
+type Asking =
   | { kind: "new-folder"; folder: string }
   | { kind: "move"; doc: Summary }
   | { kind: "trash-document"; doc: Summary }
@@ -75,7 +76,9 @@ export function Tree() {
   const dragged = useRef<Summary | null>(null);
   const spring = useRef<{ folder: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<Asking | null>(null);
+  // A document dropped on a folder, not yet moved.
+  const [dropped, setDropped] = useState<{ doc: Summary; folder: string } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const load = useCallback(
@@ -210,7 +213,7 @@ export function Tree() {
     setDropOn(null);
   };
 
-  /** Dropping files on an item adds them to its folder; dropping a document moves it there. */
+  /** Dropping files on an item adds them to its folder; dropping a document asks to move it there. */
   const target = (folder: string) =>
     writable
       ? {
@@ -246,7 +249,7 @@ export function Tree() {
             event.stopPropagation();
             endDrag();
             if (!doc) void send(folder, Array.from(event.dataTransfer.files));
-            else if (folderOf(doc.path) !== folder) void move(doc, folder);
+            else if (folderOf(doc.path) !== folder) setDropped({ doc, folder });
           },
         }
       : {};
@@ -607,11 +610,34 @@ export function Tree() {
         />
       )}
       {dialog && <TreeDialog dialog={dialog} onClose={() => setDialog(null)} />}
+      {dropped && (
+        <Dialog title="Move document" onClose={() => setDropped(null)}>
+          <p>
+            Move “{dropped.doc.title}” to <code>{dropped.folder || ROOT_LABEL}</code>? Links to it are rewritten.
+          </p>
+          <p className="dialog-actions">
+            <button
+              type="button"
+              disabled={busy}
+              data-autofocus
+              onClick={() => {
+                setDropped(null);
+                void move(dropped.doc, dropped.folder);
+              }}
+            >
+              Move
+            </button>
+            <button type="button" onClick={() => setDropped(null)}>
+              Cancel
+            </button>
+          </p>
+        </Dialog>
+      )}
     </nav>
   );
 }
 
-function TreeDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void }) {
+function TreeDialog({ dialog, onClose }: { dialog: Asking; onClose: () => void }) {
   switch (dialog.kind) {
     case "new-folder":
       return <NewFolderDialog parent={dialog.folder} onClose={onClose} />;

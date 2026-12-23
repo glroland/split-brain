@@ -162,6 +162,23 @@ fn items(page: &Value) -> &Vec<Value> {
 // ----- history -----
 
 #[tokio::test]
+async fn only_a_domain_admin_is_told_an_authors_email() {
+    let s = setup("hist-email").await;
+    let created = s.create("a.md", "Alpha", "one\n").await;
+    let url = format!("{}/revisions", s.doc(created["id"].as_str().unwrap()));
+
+    let (status, page) = s.api.get(&url, &s.admin).await;
+    assert_eq!(status, OK, "{page}");
+    assert_eq!(items(&page)[0]["author_email"], "w@example.com");
+
+    for token in [&s.writer, &s.reader] {
+        let (status, page) = s.api.get(&url, token).await;
+        assert_eq!(status, OK, "{page}");
+        assert!(items(&page)[0].get("author_email").is_none(), "{page}");
+    }
+}
+
+#[tokio::test]
 async fn saves_by_one_author_in_quick_succession_form_one_group_with_diffs() {
     let s = setup("hist-group").await;
     let created = s.create("a.md", "Alpha", "one\ntwo\nthree\n").await;

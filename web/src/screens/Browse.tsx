@@ -72,6 +72,15 @@ export function Browse({ path }: { path: string }) {
                 <span className="meta">
                   {" "}
                   {doc.path.split("/").pop()} · {when(doc.updated)} · {actorLabel(doc.updated_by, me)}
+                  {/* A forum keeps no history. */}
+                  {domain.role === "admin" && doc.type !== "forum" && (
+                    <>
+                      {" · "}
+                      <Link to={`${base}/history/${doc.id}`} label={`History of ${doc.title}`}>
+                        history
+                      </Link>
+                    </>
+                  )}
                 </span>
               </li>
             ))}

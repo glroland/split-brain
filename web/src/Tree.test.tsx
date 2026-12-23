@@ -180,11 +180,18 @@ describe("dragging a document to another folder", () => {
     fireEvent.dragEnd(source, { dataTransfer });
   };
 
-  it("moves it there, with its current version, and says what happened", async () => {
+  const answer = (name: "Move" | "Cancel") =>
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name }));
+
+  it("asks, then moves it there with its current version, and says what happened", async () => {
     const calls = setup("Project note");
     render(<App auth={auth} />);
     await ready();
     drag("top", "📁 projects");
+    expect(screen.getByRole("dialog").textContent).toContain("Move “top” to projects?");
+    expect(calls.some((call) => call.path.endsWith("/move"))).toBe(false);
+    answer("Move");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByText("Project note: Moved. 2 links rewritten.")).toBeTruthy();
     const move = calls.find((call) => call.path.endsWith("/move"))!;
     expect(move.body).toEqual({ path: "projects/top.md" });
@@ -193,11 +200,22 @@ describe("dragging a document to another folder", () => {
     expect(calls.some((call) => call.method === "PUT")).toBe(false);
   });
 
+  it("leaves it where it was when the move is cancelled", async () => {
+    const calls = setup("top.md");
+    render(<App auth={auth} />);
+    await ready();
+    drag("top", "📁 projects");
+    answer("Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls.some((call) => call.path.endsWith("/move"))).toBe(false);
+  });
+
   it("does nothing when let go on its own folder", async () => {
     const calls = setup("top.md");
     render(<App auth={auth} />);
     await ready();
     drag("top", "/");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(calls.some((call) => call.path.endsWith("/move"))).toBe(false);
   });
 });

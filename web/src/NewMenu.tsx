@@ -20,6 +20,7 @@ export function NewMenu({ base, current, onChoose }: { base: string; current: bo
       <MenuButton
         menu="Create"
         className="nav-button"
+        arrow={false}
         items={[
           { label: "Markdown Document", onSelect: () => navigate(`${base}/new`) },
           { label: "Text File", onSelect: start("text") },

@@ -11,13 +11,14 @@ use axum::{
 use serde::Deserialize;
 
 use crate::{
-    auth::Caller,
+    auth::{Caller, Via},
     docs::{self, ChangeEntry, ChangeFilter, RevisionPage, TrashEntry},
-    document_routes::{Page, actor, document_id, open, page_size, reason},
+    document_routes::{Page, actor, document_id, open, open_with_grant, page_size, reason},
     error::ApiError,
     index,
-    policy::Action,
+    policy::{Action, Role},
     routes::{Body, Params, Shared},
+    users,
 };
 
 pub fn router() -> Router<Shared> {
@@ -50,7 +51,7 @@ async fn revisions(
     Path((domain, id)): Path<(String, String)>,
     Params(query): Params<RevisionQuery>,
 ) -> Result<Json<RevisionPage>, ApiError> {
-    let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
+    let (_, docs, grant) = open_with_grant(&state, &caller, &domain, Action::ReadContent).await?;
     let limit = match query.limit {
         None => 20,
         Some(limit) => match limit.parse() {
@@ -63,9 +64,29 @@ async fn revisions(
         .map(|cursor| docs::parse_version(&cursor).map(|oid| oid.to_string()))
         .transpose()
         .map_err(|_| ApiError::BadRequest("that is not a cursor".into()))?;
-    Ok(Json(
-        docs.revisions(document_id(&id)?, cursor, limit).await?,
-    ))
+    let mut page = docs.revisions(document_id(&id)?, cursor, limit).await?;
+    // A domain admin sees who by address, as in the member list. Not through an
+    // agent or app: addresses would go on to its model.
+    if grant.role == Some(Role::Admin) && matches!(caller.via, Via::Web) {
+        let authors: Vec<String> = page
+            .items
+            .iter()
+            .map(|group| group.author.clone())
+            .collect();
+        let emails = state
+            .system
+            .call(move |conn| {
+                authors
+                    .iter()
+                    .map(|author| users::email_of(conn, author))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
+        for (group, email) in page.items.iter_mut().zip(emails) {
+            group.author_email = email;
+        }
+    }
+    Ok(Json(page))
 }
 
 #[derive(Deserialize)]

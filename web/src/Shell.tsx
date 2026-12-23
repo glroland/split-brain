@@ -92,8 +92,8 @@ export function Shell() {
             <>
               {canWrite(shown) && <NewMenu base={base} current={here("new") === "current"} onChoose={setCreating} />}
               {canWrite(shown) && <Link to={`${base}/upload`} className={here("upload")}><Icon name="upload" />Upload</Link>}
-              <Link to={`${base}/browse`} className={here("browse")}><Icon name="folder" />Browse</Link>
               <Link to={`${base}/search`} className={here("search")}><Icon name="search" />Search</Link>
+              <Link to={`${base}/browse`} className={here("browse")}><Icon name="folder" />Browse</Link>
               {shown.role === "admin" && <Link to={`${base}/admin`} className={here("admin")}><Icon name="shield" />Admin</Link>}
             </>
           )}

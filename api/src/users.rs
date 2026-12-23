@@ -163,6 +163,23 @@ pub fn actors(conn: &Connection, user: &str) -> Result<Vec<String>, ApiError> {
     Ok(actors)
 }
 
+/// The verified email of the person an actor in history stands for, if known.
+/// `agent:…` actors have none.
+pub fn email_of(conn: &Connection, actor: &str) -> Result<Option<String>, ApiError> {
+    let Some(user) = actor.strip_prefix("user:") else {
+        return Ok(None);
+    };
+    let found: Option<Option<String>> = conn
+        .query_row(
+            "SELECT email FROM users WHERE id = COALESCE(
+                 (SELECT user_id FROM sign_ins WHERE sub = ?1 AND user_id != ?1 LIMIT 1), ?1)",
+            [user],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.flatten())
+}
+
 /// A person who has signed in with a verified email.
 #[derive(Serialize)]
 pub struct User {

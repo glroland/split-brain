@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { auth, document, stubApi, summary, work } from "../testing";
+import { admin, auth, document, stubApi, summary, work } from "../testing";
 
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -29,6 +29,22 @@ describe("Browse", () => {
     await waitFor(() => expect(main().getByText("The plan")).toBeTruthy());
     expect(location.pathname).toBe(`/d/${work.id}/browse/projects`);
     expect(calls.at(-1)?.query.get("path")).toBe("projects");
+  });
+
+  it("links each document to its history, for a domain admin only", async () => {
+    const listing = (call: { path: string }) =>
+      call.path.endsWith("/folders") ? { path: "", folders: [], documents: [summary(id, "top.md", "Top note")] } : undefined;
+    stubApi([admin], listing);
+    render(<App auth={auth} />);
+    fireEvent.click(await screen.findByRole("link", { name: "History of Top note" }));
+    expect(location.pathname).toBe(`/d/${work.id}/history/${id}`);
+    cleanup();
+
+    history.replaceState(null, "", `/d/${work.id}/browse`);
+    stubApi([work], listing);
+    render(<App auth={auth} />);
+    await waitFor(() => expect(within(screen.getByRole("main")).getByText("Top note")).toBeTruthy());
+    expect(screen.queryByRole("link", { name: "History of Top note" })).toBeNull();
   });
 
   it("creates a document named after its file, extension included", async () => {

@@ -44,6 +44,17 @@ describe("History", () => {
     expect(screen.getAllByLabelText(/Changes at/).length).toBeGreaterThan(1);
   });
 
+  it("names authors by email when the API sends it", async () => {
+    stubApi([{ ...work, role: "admin" }], (call) => {
+      if (call.path === docUrl) return document(id, "a.md", "A note", "", { version: "v3" });
+      if (call.path === `${docUrl}/revisions`) {
+        return { items: [group([revision("c1", "create", "v1")], { author: "user:2", author_email: "w@example.com" })] };
+      }
+    });
+    render(<App auth={auth} />);
+    expect(await screen.findByText("w@example.com")).toBeTruthy();
+  });
+
   it("restores an older version after confirmation, with the version tag", async () => {
     const calls = stubApi([work], (call) => {
       if (call.path === docUrl) return document(id, "a.md", "A note", "", { version: "v3" });

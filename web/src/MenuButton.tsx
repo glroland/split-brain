@@ -7,6 +7,7 @@ export function MenuButton({
   items,
   className,
   label,
+  arrow = true,
   children,
 }: {
   /** What the menu is called. */
@@ -15,6 +16,8 @@ export function MenuButton({
   className: string;
   /** The button's name, when its text does not say enough. */
   label?: string;
+  /** Whether a ▾ follows the button's content. */
+  arrow?: boolean;
   children: ReactNode;
 }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -36,7 +39,7 @@ export function MenuButton({
         }}
       >
         {children}
-        <span className="chevron" aria-hidden="true">▾</span>
+        {arrow && <span className="chevron" aria-hidden="true">▾</span>}
       </button>
       {at && <ContextMenu x={at.x} y={at.y} label={menu} items={items} anchor={button} onClose={close} />}
     </>

@@ -32,6 +32,9 @@ pub struct Revision {
 #[derive(Serialize)]
 pub struct Group {
     pub author: String,
+    /// Filled in by the route, for a domain admin in the web app only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_email: Option<String>,
     pub via: Option<String>,
     pub from: String,
     pub to: String,
@@ -579,6 +582,7 @@ fn group_view(repo: &Repository, group: &[Found]) -> Result<Group, ApiError> {
     };
     Ok(Group {
         author: newest.author.clone(),
+        author_email: None,
         via: newest.via.clone(),
         from: iso(oldest.seconds),
         to: iso(newest.seconds),

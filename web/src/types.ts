@@ -107,6 +107,8 @@ export interface Revision {
 
 export interface Group {
   author: string;
+  /** Sent to a domain admin only. */
+  author_email?: string | null;
   via: string | null;
   from: string;
   to: string;
