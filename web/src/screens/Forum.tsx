@@ -1,10 +1,11 @@
-import { type FormEvent, Fragment, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useState } from "react";
 import { type Api, type Page } from "../api";
 import { useDomain, useSession } from "../context";
 import { threadRows } from "../forum";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Problem } from "../Link";
+import { useLocation } from "../router";
 import { canWrite, type DocumentFull, type ForumMessage, isDomainAdmin } from "../types";
 
 const toError = (failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure)));
@@ -39,6 +40,12 @@ export function ForumBody({ doc, docUrl }: { doc: DocumentFull; docUrl: string }
   const [replying, setReplying] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error>();
+  // A search result links to the message that matched, which is brought into view.
+  const target = useLocation().search.get("message");
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (target && loaded) globalThis.document.getElementById(`message-${target}`)?.scrollIntoView?.({ block: "center" });
+  }, [target, loaded]);
 
   async function post(body: { topic?: string; parent?: string; text: string }) {
     setFailure(undefined);
@@ -94,7 +101,12 @@ export function ForumBody({ doc, docUrl }: { doc: DocumentFull; docUrl: string }
               const text = (value: string | null) => (strike ? <s>{value}</s> : <span className={gone ? "deleted" : undefined}>{value}</span>);
               return (
                 <Fragment key={message.id}>
-                  <tr className={`message${gone ? " is-deleted" : ""}`} data-depth={depth}>
+                  <tr
+                    id={`message-${message.id}`}
+                    className={`message${gone ? " is-deleted" : ""}${message.id === target ? " target" : ""}`}
+                    data-depth={depth}
+                    aria-current={message.id === target ? "true" : undefined}
+                  >
                     <td className="topic">{depth === 0 ? text(topic) : <span aria-hidden="true">↳</span>}</td>
                     <td className="text" style={{ paddingLeft: `${0.6 + depth * 1.25}rem` }}>
                       {text(message.text)}

@@ -135,6 +135,37 @@ pub fn search_text(bytes: &[u8]) -> String {
     words.join("\n")
 }
 
+/// The message a search for `q` found in a forum: the first one that is not
+/// deleted and holds every word (case aside), or failing that one that holds
+/// any. The index stems words, so a message it matched by a different form of
+/// a word may not be found here; the forum is then linked without a message.
+pub fn find_match<'a>(messages: &'a [Message], q: &str) -> Option<&'a Message> {
+    let words: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return None;
+    }
+    let live = || messages.iter().filter(|message| message.deleted.is_none());
+    let held = |message: &Message| {
+        format!(
+            "{} {}",
+            message.topic.as_deref().unwrap_or_default(),
+            message.text
+        )
+        .to_lowercase()
+    };
+    live()
+        .find(|message| {
+            let text = held(message);
+            words.iter().all(|word| text.contains(word))
+        })
+        .or_else(|| {
+            live().find(|message| {
+                let text = held(message);
+                words.iter().any(|word| text.contains(word))
+            })
+        })
+}
+
 /// What a caller sends to post.
 pub struct NewMessage {
     pub topic: Option<String>,
@@ -357,6 +388,23 @@ mod tests {
         assert_eq!(revealed.text, "Launch on Friday");
         assert_eq!(revealed.topic.as_deref(), Some("Secret plan"));
         assert_eq!(revealed.deleted_by.as_deref(), Some("user:a"));
+    }
+
+    #[test]
+    fn a_search_finds_the_message_that_holds_the_words_and_never_a_deleted_one() {
+        let mut messages = vec![
+            message("1", None, Some("Birds"), "A pelican flew by"),
+            message("2", Some("1"), None, "Pelican and heron"),
+            message("3", Some("1"), None, "Only a heron"),
+        ];
+        assert_eq!(find_match(&messages, "heron pelican").unwrap().id, "2");
+        assert_eq!(find_match(&messages, "BIRDS").unwrap().id, "1");
+        // No message holds both: one that holds either will do.
+        assert_eq!(find_match(&messages, "heron flew").unwrap().id, "1");
+        assert!(find_match(&messages, "zebra").is_none());
+        assert!(find_match(&messages, "  ").is_none());
+        flag_deleted(&mut messages, "2", "user:a", false, "t").unwrap();
+        assert_eq!(find_match(&messages, "heron pelican").unwrap().id, "1");
     }
 
     #[test]

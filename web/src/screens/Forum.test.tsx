@@ -121,4 +121,15 @@ describe("a forum", () => {
     await screen.findByText("Theirs");
     expect(screen.getByRole("button", { name: "Delete message 1" })).toBeTruthy();
   });
+
+  it("marks the message a search result pointed at", async () => {
+    history.replaceState(null, "", `/d/${work.id}/doc/${id}?message=m2`);
+    open(work, [m(1, null, "Release plan", "What ships first?"), m(2, "m1", null, "The API.")]);
+    render(<App auth={auth} />);
+    await screen.findByText("The API.");
+    const row = globalThis.document.getElementById("message-m2")!;
+    expect(row.className).toContain("target");
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(globalThis.document.getElementById("message-m1")!.className).not.toContain("target");
+  });
 });

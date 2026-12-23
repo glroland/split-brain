@@ -14,6 +14,19 @@ afterEach(() => {
 });
 
 describe("Search", () => {
+  it("links a forum hit to the message that matched", async () => {
+    stubApi([work], (call) => {
+      if (call.path.endsWith("/tags")) return tags;
+      if (call.path.endsWith("/search")) {
+        return { items: [{ ...hit("f", "Standup", "The pelican is stuck"), type: "forum", message: "m7" }, hit("a", "Plain")] };
+      }
+    });
+    history.replaceState(null, "", `/d/${work.id}/search?q=pelican`);
+    render(<App auth={auth} />);
+    expect((await screen.findByText("Standup")).getAttribute("href")).toBe(`/d/${work.id}/doc/f?message=m7`);
+    expect(screen.getByText("Plain").getAttribute("href")).toBe(`/d/${work.id}/doc/a`);
+  });
+
   it("searches by words and shows snippets as text", async () => {
     const calls = stubApi([work], (call) => {
       if (call.path.endsWith("/tags")) return tags;

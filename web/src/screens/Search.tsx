@@ -142,7 +142,7 @@ export function Search() {
       <ul className="entries results">
         {hits.map((hit) => (
           <li key={hit.id}>
-            <Link to={`${base}/doc/${hit.id}`}>{hit.title}</Link>
+            <Link to={`${base}/doc/${hit.id}${hit.message ? `?message=${hit.message}` : ""}`}>{hit.title}</Link>
             {hit.status && <span className={`badge ${hit.status}`}>{hit.status}</span>}
             <span className="meta">
               {" "}

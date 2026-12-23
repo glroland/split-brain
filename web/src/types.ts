@@ -141,6 +141,8 @@ export interface ChangeEntry {
 
 export interface Hit extends Summary {
   snippet: string;
+  /** For a forum, the message that matched. */
+  message?: string;
 }
 
 export interface TagCount {

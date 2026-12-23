@@ -444,9 +444,36 @@ impl Docs {
     }
 
     pub async fn search(&self, query: index::SearchQuery) -> Result<Vec<index::Hit>, ApiError> {
-        self.index
+        let words = query.q.clone();
+        let mut hits = self
+            .index
             .call(move |conn| index::search(conn, &query))
-            .await
+            .await?;
+        // A forum that matched says which of its messages did.
+        let Some(words) = words.filter(|_| hits.iter().any(|hit| hit.summary.kind == "forum"))
+        else {
+            return Ok(hits);
+        };
+        self.run(move |docs| {
+            let _guard = lock(&docs.write);
+            let repo = docs.repo()?;
+            for hit in hits.iter_mut().filter(|hit| hit.summary.kind == "forum") {
+                let Some((_, bytes)) = repo::read(&repo, &hit.summary.path)? else {
+                    continue;
+                };
+                let messages = crate::forum::parse(&bytes)?;
+                if let Some(found) = crate::forum::find_match(&messages, &words) {
+                    let mut snippet: String = found.text.chars().take(160).collect();
+                    if found.text.chars().count() > 160 {
+                        snippet.push('…');
+                    }
+                    hit.snippet = snippet;
+                    hit.message = Some(found.id.clone());
+                }
+            }
+            Ok(hits)
+        })
+        .await
     }
 
     pub async fn tag_counts(

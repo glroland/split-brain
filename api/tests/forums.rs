@@ -586,3 +586,51 @@ async fn a_domain_admin_can_remove_a_forum_for_good_and_its_messages_go_with_it(
         assert!(!log.contains("What ships first?"), "{log}");
     }
 }
+
+#[tokio::test]
+async fn a_search_hit_in_a_forum_names_the_message_that_matched() {
+    let f = forum("forum-hit").await;
+    let (first, _) = f.thread().await;
+    let (_, birds) = f
+        .post(
+            &f.writer,
+            json!({"topic": "Birds", "text": "A pelican flew by"}),
+        )
+        .await;
+    let (_, heron) = f
+        .post(
+            &f.other,
+            json!({"parent": birds["id"], "text": "Then a heron, no pelican"}),
+        )
+        .await;
+    let base = format!("/domains/{}", f.domain);
+    let search = |q: &'static str| {
+        let (api, token, base) = (&f.api, &f.reader, &base);
+        async move {
+            let (_, found) = api.get(&format!("{base}/search?q={q}"), token).await;
+            found["items"][0].clone()
+        }
+    };
+    let hit = search("heron").await;
+    assert_eq!(hit["type"], "forum");
+    assert_eq!(hit["message"], heron["id"]);
+    assert_eq!(hit["snippet"], "Then a heron, no pelican");
+    assert_eq!(search("ships").await["message"], first);
+
+    // Once deleted it cannot be found, nor named.
+    let (status, _) = f
+        .api
+        .delete(
+            &f.url(&format!("/messages/{}", heron["id"].as_str().unwrap())),
+            &f.other,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(search("heron").await.is_null());
+    // A search with no words names no message, and a page has none.
+    let (_, listed) = f
+        .api
+        .get(&format!("{base}/search?type=forum"), &f.reader)
+        .await;
+    assert!(listed["items"][0].get("message").is_none());
+}

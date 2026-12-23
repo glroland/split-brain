@@ -566,6 +566,10 @@ async fn search(docs: &Docs, arguments: &Value) -> Result<Value, String> {
         .map(|hit| {
             let mut found = summary_json(&hit.summary);
             found["snippet"] = json!(hit.snippet);
+            if let Some(message) = &hit.message {
+                // A forum's matching message, which read_forum shows.
+                found["message"] = json!(message);
+            }
             found
         })
         .collect();

@@ -1781,3 +1781,12 @@ button.quick-folder:hover:not(:disabled) {
     width: auto;
   }
 }
+
+/* The message a search result pointed at. */
+.forum-table tr.target td {
+  background: var(--selected);
+}
+
+.forum-table tr.target td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}

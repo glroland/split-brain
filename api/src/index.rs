@@ -228,6 +228,9 @@ pub struct Hit {
     #[serde(flatten)]
     pub summary: Summary,
     pub snippet: String,
+    /// For a forum, the message that matched, so a link can go to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// The words as a query that FTS5 reads literally: each word is a quoted
@@ -299,6 +302,7 @@ pub fn search(conn: &Connection, query: &SearchQuery) -> Result<Vec<Hit>, ApiErr
         Ok(Hit {
             summary: summary(row)?,
             snippet: row.get(9)?,
+            message: None,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
