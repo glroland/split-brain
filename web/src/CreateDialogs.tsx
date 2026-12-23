@@ -5,7 +5,7 @@ import { createFolder } from "./documentActions";
 import { FolderPicker, validFolderName } from "./FolderPicker";
 import { Problem } from "./Link";
 import { encodePath } from "./links";
-import { defaultTitle, isTextKind, join, kindOf } from "./names";
+import { defaultTitle, isMarkdownName, isTextKind, join, kindOf } from "./names";
 import { navigate } from "./router";
 import type { DocumentFull } from "./types";
 
@@ -117,6 +117,136 @@ export function NewForumDialog({ folder, onClose }: { folder: string; onClose: (
         <p className="dialog-actions">
           <button type="submit" disabled={busy || !valid}>
             Create
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </p>
+      </form>
+    </Dialog>
+  );
+}
+
+/** A file name for a page, from its title: lower case words joined by hyphens, ending in .md. */
+export function importName(title: string): string {
+  const words = title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+  return `${words || "imported-page"}.md`;
+}
+
+interface Imported {
+  title: string;
+  markdown: string;
+  source: string;
+}
+
+/**
+ * Bring in a web page as markdown. The server fetches the page and has the AI
+ * keep its main content; the result is shown here to read and correct, and
+ * only saved, as an unreviewed document that names its source, when asked.
+ */
+export function ImportUrlDialog({ folder, onClose }: { folder: string; onClose: () => void }) {
+  const { api } = useSession();
+  const domain = useDomain();
+  const { changed, reveal } = useTree();
+  const [where, setWhere] = useState(folder);
+  const [url, setUrl] = useState("");
+  const [page, setPage] = useState<Imported>();
+  const [name, setName] = useState("");
+  const [markdown, setMarkdown] = useState("");
+  const [error, setError] = useState<Error>();
+  const [busy, setBusy] = useState(false);
+
+  async function fetchPage(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { data } = await api.request<Imported>("POST", `/domains/${domain.id}/import-url`, { body: { url: url.trim() } });
+      setPage(data);
+      setMarkdown(data.markdown);
+      setName(importName(data.title));
+    } catch (failure) {
+      setError(toError(failure));
+    }
+    setBusy(false);
+  }
+
+  const file = name.trim();
+  const valid = markdown.trim() !== "" && file !== "" && !file.startsWith(".") && !/[\\/:]/.test(file) && isMarkdownName(file);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!page) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const path = join(where, file);
+      const { data } = await api.request<DocumentFull>("POST", `/domains/${domain.id}/documents`, {
+        body: { path, title: defaultTitle(path), body: markdown, status: "unreviewed", source: page.source },
+      });
+      changed();
+      reveal(where);
+      onClose();
+      navigate(`/d/${domain.id}/doc/${data.id}`);
+    } catch (failure) {
+      setError(toError(failure));
+      setBusy(false);
+    }
+  }
+
+  if (!page) {
+    return (
+      <Dialog title="Import from URL" onClose={onClose}>
+        <form onSubmit={fetchPage}>
+          <label>
+            Web address
+            <input data-autofocus type="url" value={url} placeholder="https://example.com/article" onChange={(event) => setUrl(event.target.value)} required />
+          </label>
+          <p className="meta">
+            The server fetches the page and the AI keeps its main text as markdown, without the menus, adverts and the rest. The page's text goes to
+            the AI model, so a domain admin must have turned AI chat on. Nothing is saved until you have read the result.
+          </p>
+          {error && <Problem error={error} />}
+          <p className="dialog-actions">
+            <button type="submit" disabled={busy || url.trim() === ""}>
+              {busy ? "Importing…" : "Import"}
+            </button>
+            <button type="button" onClick={onClose}>
+              Cancel
+            </button>
+          </p>
+        </form>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog title="Check the imported page" onClose={onClose}>
+      <form onSubmit={save}>
+        <p className="meta">
+          From <code>{page.source}</code>. Edit it if needed; it is saved as an unreviewed document.
+        </p>
+        <textarea aria-label="Markdown" rows={14} value={markdown} onChange={(event) => setMarkdown(event.target.value)} />
+        <p className="field-label">Folder</p>
+        <FolderPicker value={where} onChange={setWhere} />
+        <label>
+          File name
+          <input value={name} onChange={(event) => setName(event.target.value)} required />
+        </label>
+        {error && <Problem error={error} />}
+        <p className="dialog-actions">
+          <button type="submit" disabled={busy || !valid}>
+            Save
+          </button>
+          <button type="button" onClick={() => setPage(undefined)}>
+            Back
           </button>
           <button type="button" onClick={onClose}>
             Cancel

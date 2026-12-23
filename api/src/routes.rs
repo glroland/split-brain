@@ -53,6 +53,7 @@ pub fn router(state: Shared) -> Router {
         .merge(crate::document_routes::router())
         .merge(crate::history_routes::router())
         .merge(crate::chat_routes::router())
+        .merge(crate::import_routes::router())
         .fallback(|| async { problem(StatusCode::NOT_FOUND, "Not Found", None) })
         .method_not_allowed_fallback(|| async {
             problem(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed", None)

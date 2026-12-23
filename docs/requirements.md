@@ -149,7 +149,8 @@ Everything stored is a document, and its type decides how it is shown, edited an
 | F94 | Deleting a forum message only flags it. Everyone, and every route including MCP and chat, sees just `<deleted>` in its place, with no text, author or topic. A domain admin using the web app still sees the message, struck through. A message is deleted by its author or by a domain admin | 1b |
 | F95 | MCP offers a forum's tools: create a forum, read its messages, post a message and delete one, under the same limits as other writes (F89) | 1b |
 | F96 | Each document in the folder tree carries a small type badge in a solid colour box: `MD` for markdown, `F` for a forum, and a short code for each other type | 1a |
-| F97 | The New button is a split button: pressed on its own it starts a markdown document as before, and its drop-down lists New Markdown Document, New Forum, New Folder and Upload Files | 1a |
+| F97 | The New button is a split button: pressed on its own it starts a markdown document as before, and its drop-down lists New Markdown Document, New Forum, New Folder, Import from URL (F98) and Upload Files | 1a |
+| F98 | Import a web page as a markdown document: give a web address, and the AI keeps the page's main content (no menus, adverts or search) as markdown, shown for you to edit before it is saved as an unreviewed document that names its address as the source. Only public web addresses are fetched, and it needs the AI switch that chat needs | 1b |
 
 ### Finding and agent access
 

@@ -4,7 +4,7 @@ import { Link } from "./Link";
 import { navigate } from "./router";
 
 /** What the New menu asks the screen to start, beyond going to a page. */
-export type NewChoice = "forum" | "folder";
+export type NewChoice = "forum" | "folder" | "import";
 
 /**
  * The New button. Pressed on its own it starts a markdown document, as it
@@ -45,6 +45,7 @@ export function NewMenu({ base, current, onChoose }: { base: string; current: bo
             { label: "New Markdown Document", onSelect: () => navigate(`${base}/new`) },
             { label: "New Forum", onSelect: () => onChoose("forum") },
             { label: "New Folder", onSelect: () => onChoose("folder") },
+            { label: "Import from URL", onSelect: () => onChoose("import") },
             null,
             { label: "Upload Files", onSelect: () => navigate(`${base}/upload`) },
           ]}

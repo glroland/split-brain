@@ -4,7 +4,7 @@ import { DomainContext, ImagesContext, TreeContext, useDomain, useSession } from
 import { createImageLoader } from "./images";
 import { Link } from "./Link";
 import { Logo } from "./Logo";
-import { NewForumDialog, NewFolderDialog } from "./CreateDialogs";
+import { ImportUrlDialog, NewForumDialog, NewFolderDialog } from "./CreateDialogs";
 import { NewMenu, type NewChoice } from "./NewMenu";
 import { match, navigate, useLocation } from "./router";
 import { Browse } from "./screens/Browse";
@@ -222,6 +222,7 @@ function Workspace({
         </main>
         <ChatWidget key={domain.id} documentId={openDocument(path)} />
         {creating === "forum" && <NewForumDialog folder={revealed?.folder ?? folder ?? ""} onClose={onCreated} />}
+        {creating === "import" && <ImportUrlDialog folder={revealed?.folder ?? folder ?? ""} onClose={onCreated} />}
         {creating === "folder" && <NewFolderDialog parent={revealed?.folder ?? folder ?? ""} onClose={onCreated} />}
       </div>
     </TreeContext.Provider>

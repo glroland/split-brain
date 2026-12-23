@@ -34,6 +34,7 @@ describe("the New button", () => {
       "New Markdown Document",
       "New Forum",
       "New Folder",
+      "Import from URL",
       "Upload Files",
     ]);
     expect(caret.getAttribute("aria-expanded")).toBe("true");
@@ -98,5 +99,39 @@ describe("type badges in the tree", () => {
     expect(badge("data").textContent).toBe("JSN");
     // The badge is for the eye: the row's name is what a screen reader hears.
     expect(badge("plan").getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+describe("importing a web page", () => {
+  it("shows the extracted markdown to check, then saves it as an unreviewed document with its source", async () => {
+    const id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const calls = stubApi([work], (call) => {
+      if (call.method === "POST" && call.path === `/domains/${work.id}/import-url`)
+        return { title: "A Fine Café Post", markdown: "# A Fine Café Post\n\nText.", source: "https://example.com/post" };
+      if (call.method === "POST" && call.path === `/domains/${work.id}/documents`) return summary(id, "a-fine-cafe-post.md", "a-fine-cafe-post.md");
+      return undefined;
+    });
+    render(<App auth={auth} />);
+    fireEvent.click(await (await nav()).findByRole("button", { name: "More ways to create" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("Import from URL"));
+
+    const first = await screen.findByRole("dialog", { name: "Import from URL" });
+    fireEvent.change(within(first).getByLabelText("Web address"), { target: { value: " https://example.com/post " } });
+    fireEvent.click(within(first).getByText("Import"));
+
+    const check = await screen.findByRole("dialog", { name: "Check the imported page" });
+    expect(calls.find((call) => call.path.endsWith("/import-url"))!.body).toEqual({ url: "https://example.com/post" });
+    expect((within(check).getByLabelText("Markdown") as HTMLTextAreaElement).value).toContain("Text.");
+    expect((within(check).getByLabelText("File name") as HTMLInputElement).value).toBe("a-fine-cafe-post.md");
+    fireEvent.click(within(check).getByText("Save"));
+
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/doc/${id}`));
+    expect(calls.find((call) => call.path.endsWith("/documents"))!.body).toEqual({
+      path: "a-fine-cafe-post.md",
+      title: "a-fine-cafe-post.md",
+      body: "# A Fine Café Post\n\nText.",
+      status: "unreviewed",
+      source: "https://example.com/post",
+    });
   });
 });

@@ -82,6 +82,20 @@ impl Model {
         })
     }
 
+    /// One question with no tools: the model's words, for work such as turning
+    /// a page into markdown.
+    pub async fn ask(&self, system: &str, user: &str) -> Result<String, String> {
+        let messages = [
+            json!({ "role": "system", "content": system }),
+            json!({ "role": "user", "content": user }),
+        ];
+        let reply = self.complete(&messages, None).await?;
+        if reply.text.trim().is_empty() {
+            return Err("the model gave no answer".into());
+        }
+        Ok(reply.text)
+    }
+
     /// One call to the model. The error is for the person; the cause is logged.
     async fn complete(&self, messages: &[Value], tools: Option<&Value>) -> Result<Reply, String> {
         let mut request = json!({

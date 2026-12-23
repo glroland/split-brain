@@ -639,3 +639,34 @@ async fn the_model_reads_and_finds_forums_but_never_a_deleted_message() {
     assert!(result(4)["note"].as_str().unwrap().contains("read_forum"));
     assert!(!asked.iter().any(|r| r.to_string().contains("launch code")));
 }
+
+#[tokio::test]
+async fn importing_a_page_needs_the_web_app_write_access_and_the_ai_switch() {
+    let s = setup("import-url").await;
+    let path = format!("/domains/{}/import-url", s.domain);
+    let body = json!({ "url": "http://127.0.0.1:1/" });
+
+    // Off for the domain until a domain admin turns the AI on.
+    let (status, _) = s.api.post(&path, &s.writer, body.clone()).await;
+    assert_eq!(status, FORBIDDEN);
+    s.enable().await;
+
+    // A reader cannot write; an agent has MCP, not this route.
+    let (status, _) = s.api.post(&path, &s.reader, body.clone()).await;
+    assert_eq!(status, FORBIDDEN);
+    let (status, _) = s
+        .api
+        .post(&path, &s.api.realm.agent("bot"), body.clone())
+        .await;
+    assert_eq!(status, FORBIDDEN);
+
+    // The server's own addresses are never fetched, and the model is never asked.
+    let (status, detail) = s.api.post(&path, &s.writer, body).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{detail}");
+    assert!(detail["detail"].as_str().unwrap().contains("public"));
+    for url in ["file:///etc/passwd", "http://169.254.169.254/", "nonsense"] {
+        let (status, _) = s.api.post(&path, &s.writer, json!({ "url": url })).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{url}");
+    }
+    assert!(s.fake.requests().is_empty());
+}
