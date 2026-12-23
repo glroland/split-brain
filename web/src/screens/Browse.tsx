@@ -1,15 +1,14 @@
 import { useState } from "react";
-import { NewDocumentDialog, NewFolderDialog } from "../CreateDialogs";
+import { NewDocumentDialog } from "../CreateDialogs";
 import { useDomain, useSession, useTree } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
-import { Icon } from "../Icon";
 import { Link, Problem } from "../Link";
-import { encodePath, newDocument, uploadPage } from "../links";
+import { encodePath } from "../links";
 import { folderOf } from "../names";
 import { RecentChanges } from "./RecentChanges";
-import { navigate, useLocation } from "../router";
-import { canWrite, type Folder } from "../types";
+import { useLocation } from "../router";
+import type { Folder } from "../types";
 
 export function Browse({ path }: { path: string }) {
   const { api, me } = useSession();
@@ -23,7 +22,7 @@ export function Browse({ path }: { path: string }) {
   );
   // A link to a document that does not exist arrives here asking to make it.
   const wanted = useLocation().search.get("new");
-  const [dialog, setDialog] = useState<"document" | "folder" | null>(wanted ? "document" : null);
+  const [asking, setAsking] = useState(Boolean(wanted));
   const crumbs = path.split("/").filter(Boolean);
 
   return (
@@ -38,22 +37,6 @@ export function Browse({ path }: { path: string }) {
             </span>
           ))}
         </nav>
-        {canWrite(domain) && (
-          <div className="actions">
-            <button type="button" className="primary" onClick={() => navigate(newDocument(base, path))}>
-              <Icon name="new" />
-              New document
-            </button>
-            <button type="button" onClick={() => navigate(uploadPage(base, path))}>
-              <Icon name="upload" />
-              Upload document
-            </button>
-            <button type="button" onClick={() => setDialog("folder")}>
-              <Icon name="folder" />
-              New folder
-            </button>
-          </div>
-        )}
       </div>
       {error && <Problem error={error} />}
       {loading && !data && <p role="status">Loading…</p>}
@@ -90,10 +73,9 @@ export function Browse({ path }: { path: string }) {
         </>
       )}
       {!path && <RecentChanges />}
-      {dialog === "document" && (
-        <NewDocumentDialog folder={wanted ? folderOf(wanted) : path} name={wanted ? (wanted.split("/").pop() ?? "") : ""} onClose={() => setDialog(null)} />
+      {asking && (
+        <NewDocumentDialog folder={wanted ? folderOf(wanted) : path} name={wanted ? (wanted.split("/").pop() ?? "") : ""} onClose={() => setAsking(false)} />
       )}
-      {dialog === "folder" && <NewFolderDialog parent={path} onClose={() => setDialog(null)} />}
     </section>
   );
 }
