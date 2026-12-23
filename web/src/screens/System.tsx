@@ -7,21 +7,23 @@ import { Tabs } from "../Tabs";
 import type { Agent, BackupView, Domain } from "../types";
 import { AuditList } from "./AuditList";
 import { Members } from "./Members";
+import { Users } from "./Users";
 
-/** For system admins: domains, agents, backups and the system audit log. */
+/** For system admins: domains, users, agents, backups and the system audit log. */
 export function System({ tab, domainId }: { tab: string; domainId?: string }) {
   const { me } = useSession();
   if (!me.system_admin) return <p>Only a system admin can open this screen.</p>;
-  const current = ["domains", "agents", "backups", "audit"].includes(tab) ? tab : "domains";
+  const current = ["domains", "users", "agents", "backups", "audit"].includes(tab) ? tab : "domains";
   return (
     <section>
       <h1>System</h1>
       <Tabs
         base="/system"
         current={current}
-        tabs={[["domains", "Domains"], ["agents", "Agents"], ["backups", "Backups"], ["audit", "Audit log"]]}
+        tabs={[["domains", "Domains"], ["users", "Users"], ["agents", "Agents"], ["backups", "Backups"], ["audit", "Audit log"]]}
       />
       {current === "domains" && (domainId ? <DomainRoles id={domainId} /> : <Domains />)}
+      {current === "users" && <Users />}
       {current === "agents" && <Agents />}
       {current === "backups" && <Backups />}
       {current === "audit" && <SystemAudit />}
@@ -54,7 +56,6 @@ function Domains() {
   const { api, refresh } = useSession();
   const domains = useDomains();
   const [name, setName] = useState("");
-  const [colour, setColour] = useState("");
   const [error, setError] = useState<Error>();
 
   async function attempt(work: () => Promise<unknown>) {
@@ -71,9 +72,8 @@ function Domains() {
   async function create(event: FormEvent) {
     event.preventDefault();
     await attempt(async () => {
-      await api.request("POST", "/domains", { body: { name: name.trim(), colour: colour || undefined } });
+      await api.request("POST", "/domains", { body: { name: name.trim() } });
       setName("");
-      setColour("");
     });
   }
 
@@ -81,10 +81,10 @@ function Domains() {
     <section aria-label="Domains">
       <h2>Domains</h2>
       {domains.error && <Problem error={domains.error} />}
-      <ul className="entries">
+      <ul className="entries domains">
         {domains.data?.map((domain) => (
           <DomainRow
-            key={`${domain.id}${domain.name}${domain.colour}${domain.archived}`}
+            key={`${domain.id}${domain.name}${domain.archived}`}
             domain={domain}
             onChange={(change) => attempt(() => api.request("PATCH", `/domains/${domain.id}`, { body: change }))}
             onDelete={(typed) => attempt(() => api.request("DELETE", `/domains/${domain.id}`, { query: { name: typed } }))}
@@ -97,10 +97,6 @@ function Domains() {
         <label>
           Name
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
-        </label>
-        <label>
-          Colour (optional, such as #1d4ed8; one is chosen if left empty)
-          <input value={colour} onChange={(event) => setColour(event.target.value)} pattern="#[0-9a-fA-F]{6}" placeholder="#1d4ed8" />
         </label>
         <button type="submit" disabled={!name.trim()}>Create</button>
       </form>
@@ -121,17 +117,17 @@ function DomainRow({
   const [typed, setTyped] = useState("");
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(domain.name);
-  const [colour, setColour] = useState(domain.colour);
   return (
     <li>
-      <span className="swatch" style={{ background: domain.colour }} aria-hidden="true" />{" "}
-      <strong>{domain.name}</strong>
-      {domain.archived && <span className="badge">archived</span>}{" "}
+      <span className="domain-title">
+        <strong>{domain.name}</strong>
+        {domain.archived && <span className="badge">archived</span>}
+      </span>
       {editing ? (
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void onChange({ name: name.trim(), colour });
+            void onChange({ name: name.trim() });
             setEditing(false);
           }}
         >
@@ -139,24 +135,17 @@ function DomainRow({
             Name
             <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
           </label>
-          <label>
-            Colour
-            <input type="color" value={colour} onChange={(event) => setColour(event.target.value)} />
-          </label>
           <button type="submit">Save</button> <button type="button" onClick={() => setEditing(false)}>Cancel</button>
         </form>
       ) : (
-        <>
-          <button type="button" onClick={() => setEditing(true)}>Rename or recolour</button>{" "}
+        <span className="domain-actions">
+          <button type="button" onClick={() => setEditing(true)}>Rename</button>
           <button type="button" onClick={() => void onChange({ archived: !domain.archived })}>
             {domain.archived ? "Restore" : "Archive"}
-          </button>{" "}
-          <Link to={`/system/domains/${domain.id}`}>Roles</Link>
+          </button>
+          <Link to={`/system/domains/${domain.id}`} className="button">Roles</Link>
           {domain.archived && !deleting && (
-            <>
-              {" "}
-              <button type="button" onClick={() => setDeleting(true)}>Delete permanently</button>
-            </>
+            <button type="button" className="danger-hover" onClick={() => setDeleting(true)}>Delete permanently</button>
           )}
           {domain.archived && deleting && (
             <form
@@ -176,7 +165,7 @@ function DomainRow({
               <button type="button" onClick={() => { setDeleting(false); setTyped(""); }}>Cancel</button>
             </form>
           )}
-        </>
+        </span>
       )}
     </li>
   );

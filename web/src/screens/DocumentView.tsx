@@ -1,6 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError } from "../api";
-import { moveDocument } from "../documentActions";
 import { useDomain, useSession, useTree } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
@@ -73,7 +72,7 @@ export function DocumentView({ id }: { id: string }) {
               History
             </Link>
           )}
-          {canWrite(domain) && <Manage doc={doc} docUrl={docUrl} onMoved={setData} onNotice={setNotice} onChanged={changed} />}
+          {canWrite(domain) && <Delete doc={doc} docUrl={docUrl} onChanged={changed} />}
         </div>
       </div>
       <div className="doc-meta">
@@ -187,23 +186,10 @@ function Tags({ doc, docUrl, onChange }: { doc: DocumentFull; docUrl: string; on
   );
 }
 
-function Manage({
-  doc,
-  docUrl,
-  onMoved,
-  onNotice,
-  onChanged,
-}: {
-  doc: DocumentFull;
-  docUrl: string;
-  onMoved: (doc: DocumentFull) => void;
-  onNotice: (text: string) => void;
-  onChanged: () => void;
-}) {
+function Delete({ doc, docUrl, onChanged }: { doc: DocumentFull; docUrl: string; onChanged: () => void }) {
   const { api } = useSession();
   const domain = useDomain();
-  const [mode, setMode] = useState<"move" | "delete" | null>(null);
-  const [path, setPath] = useState(doc.path);
+  const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<Error>();
 
@@ -211,17 +197,9 @@ function Manage({
     event.preventDefault();
     setError(undefined);
     try {
-      if (mode === "move") {
-        const { doc: moved, said } = await moveDocument(api, domain.id, doc, path, reason);
-        onMoved(moved);
-        onChanged();
-        onNotice(said);
-        setMode(null);
-      } else {
-        await api.request("DELETE", docUrl, { version: doc.version, query: { reason } });
-        onChanged();
-        navigate(`/d/${domain.id}/browse/${encodePath(folderOf(doc.path))}`);
-      }
+      await api.request("DELETE", docUrl, { version: doc.version, query: { reason } });
+      onChanged();
+      navigate(`/d/${domain.id}/browse/${encodePath(folderOf(doc.path))}`);
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));
     }
@@ -229,33 +207,21 @@ function Manage({
 
   return (
     <section aria-label="Manage" className="manage">
-      {mode === null ? (
-        <>
-          <button type="button" onClick={() => setMode("move")}>
-            <Icon name="move" />
-            Move
-          </button>
-          <button type="button" className="danger-hover" onClick={() => setMode("delete")}>
-            <Icon name="trash" />
-            Delete
-          </button>
-        </>
+      {!asking ? (
+        <button type="button" className="danger-hover" onClick={() => setAsking(true)}>
+          <Icon name="trash" />
+          Delete
+        </button>
       ) : (
         <form onSubmit={run} className="popover">
-          {mode === "move" && (
-            <label>
-              New path (the name follows the file name unless it was renamed)
-              <input value={path} onChange={(event) => setPath(event.target.value)} required />
-            </label>
-          )}
           <label>
             Reason (optional)
             <input value={reason} onChange={(event) => setReason(event.target.value)} />
           </label>
-          {mode === "delete" && <p>Deleting moves this document to the trash, where it can be restored.</p>}
+          <p>Deleting moves this document to the trash, where it can be restored.</p>
           {error && <Problem error={error} />}
-          <button type="submit">{mode === "move" ? "Move" : "Confirm delete"}</button>{" "}
-          <button type="button" onClick={() => setMode(null)}>Cancel</button>
+          <button type="submit">Confirm delete</button>{" "}
+          <button type="button" onClick={() => setAsking(false)}>Cancel</button>
         </form>
       )}
     </section>

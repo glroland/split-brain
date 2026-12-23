@@ -7,6 +7,7 @@
 //! and a second account with someone's address in the same realm does not.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 
 use crate::{error::ApiError, state::AppState, store};
 
@@ -160,6 +161,29 @@ pub fn actors(conn: &Connection, user: &str) -> Result<Vec<String>, ApiError> {
         actors.push(format!("user:{}", sub?));
     }
     Ok(actors)
+}
+
+/// A person who has signed in with a verified email.
+#[derive(Serialize)]
+pub struct User {
+    pub email: String,
+    /// False after a reset, until the next sign-in links to them.
+    pub linked: bool,
+}
+
+/// Everyone who can have their sign-in reset, by address.
+pub fn list(conn: &Connection) -> Result<Vec<User>, ApiError> {
+    let mut statement = conn.prepare(
+        "SELECT email, EXISTS (SELECT 1 FROM sign_ins WHERE user_id = users.id AND active = 1)
+         FROM users WHERE email IS NOT NULL ORDER BY email",
+    )?;
+    let users = statement.query_map([], |row| {
+        Ok(User {
+            email: row.get(0)?,
+            linked: row.get(1)?,
+        })
+    })?;
+    Ok(users.collect::<Result<_, _>>()?)
 }
 
 /// Lets the next verified sign-in with this address link to its user again.

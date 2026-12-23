@@ -1,6 +1,7 @@
 /** Small line icons for buttons. Always beside text or a label, so hidden from screen readers. */
 const paths = {
   check: "M5 12l5 5L20 7",
+  domain: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5",
   close: "M6 6l12 12M18 6L6 18",
   edit: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
   filter: "M3 5h18l-7 8v6l-4-2v-4z",

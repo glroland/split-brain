@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { auth, emptyFolder, home, stubApi, work } from "./testing";
@@ -11,13 +11,13 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("signs in, then opens the first domain with its name and colour showing", async () => {
+  it("signs in, then opens the first domain with its name showing", async () => {
     const calls = stubApi([work, home], emptyFolder);
-    const { container } = render(<App auth={auth} />);
+    render(<App auth={auth} />);
     expect(await screen.findByText("This folder has no documents.")).toBeTruthy();
     expect(location.pathname).toBe(`/d/${work.id}`);
     expect(screen.getByText("a@example.com")).toBeTruthy();
-    expect((container.querySelector(".shell") as HTMLElement).style.getPropertyValue("--domain")).toBe("#1d4ed8");
+    expect(screen.getByRole("button", { name: `Domain: ${work.name}` })).toBeTruthy();
     expect(calls[0]?.path).toBe("/me");
     expect(calls[0]?.headers.Authorization).toBe("Bearer token");
   });
@@ -26,8 +26,10 @@ describe("App", () => {
     const calls = stubApi([work, home], emptyFolder);
     render(<App auth={auth} />);
     await screen.findByText("This folder has no documents.");
-    fireEvent.change(screen.getByLabelText("Domain"), { target: { value: home.id } });
-    await waitFor(() => expect((screen.getByLabelText("Domain") as HTMLSelectElement).value).toBe(home.id));
+    fireEvent.click(screen.getByRole("button", { name: `Domain: ${work.name}` }));
+    expect(screen.getByRole("menuitemradio", { name: work.name }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: home.name }));
+    await screen.findByRole("button", { name: `Domain: ${home.name}` });
     expect(calls.some((call) => call.path === `/domains/${home.id}/folders`)).toBe(true);
   });
 

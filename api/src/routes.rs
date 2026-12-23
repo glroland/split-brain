@@ -35,6 +35,7 @@ pub fn router(state: Shared) -> Router {
             "/api/v1/domains/{d}",
             patch(update_domain).delete(delete_domain),
         )
+        .route("/api/v1/users", get(list_users))
         .route(
             "/api/v1/users/sign-ins",
             axum::routing::delete(reset_sign_in),
@@ -509,6 +510,14 @@ async fn delete_domain(
 #[derive(Deserialize)]
 struct SignInKey {
     email: String,
+}
+
+async fn list_users(
+    State(state): State<Shared>,
+    caller: Caller,
+) -> Result<Json<Vec<users::User>>, ApiError> {
+    require_system_admin(&caller)?;
+    Ok(Json(state.system.call(|conn| users::list(conn)).await?))
 }
 
 /// For a person whose account was made anew in the same realm, and so is not

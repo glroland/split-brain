@@ -1,9 +1,11 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface MenuItem {
   label: string;
   onSelect: () => void;
   danger?: boolean;
+  /** For a menu that picks one thing: whether this is the one picked. */
+  checked?: boolean;
 }
 
 /** A menu of actions at a point on the page, as in a right click. `null` is a divider. */
@@ -12,12 +14,15 @@ export function ContextMenu({
   y,
   label,
   items,
+  anchor,
   onClose,
 }: {
   x: number;
   y: number;
   label: string;
   items: (MenuItem | null)[];
+  /** The button that opened the menu: pressing it is left to the button. */
+  anchor?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const menu = useRef<HTMLUListElement>(null);
@@ -32,12 +37,13 @@ export function ContextMenu({
         y: Math.max(4, Math.min(y, window.innerHeight - box.height - 4)),
       });
     }
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    menu.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
   }, [x, y]);
 
   useEffect(() => {
     const away = (event: Event) => {
-      if (!menu.current?.contains(event.target as Node)) onClose();
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !anchor?.current?.contains(target)) onClose();
     };
     const close = () => onClose();
     document.addEventListener("mousedown", away);
@@ -52,10 +58,10 @@ export function ContextMenu({
       window.removeEventListener("resize", close);
       document.removeEventListener("scroll", close, true);
     };
-  }, [onClose]);
+  }, [onClose, anchor]);
 
   function onKeyDown(event: KeyboardEvent) {
-    const entries = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const entries = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
     const at = entries.indexOf(document.activeElement as HTMLElement);
     const go = (to: HTMLElement | undefined) => {
       event.preventDefault();
@@ -84,7 +90,8 @@ export function ContextMenu({
           <li key={item.label} role="none">
             <button
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={item.checked}
               tabIndex={-1}
               className={item.danger ? "destructive" : undefined}
               onClick={() => {

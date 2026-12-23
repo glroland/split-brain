@@ -109,15 +109,6 @@ describe("Tree", () => {
     expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 
-  it("adds files chosen with the button to the root", async () => {
-    const calls = stubApi([work], folders, () => new Response(JSON.stringify(document(note, "a.md", "a", "")), { status: 201 }));
-    render(<App auth={auth} />);
-    await ready();
-    fireEvent.change(screen.getByLabelText("Files"), { target: { files: [markdown("a.md", "x")] } });
-    expect(await screen.findByText("Added 1 document.")).toBeTruthy();
-    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ path: "a.md", title: "a.md" });
-  });
-
   it("reports a file that already exists and carries on", async () => {
     stubApi([work], folders, (call) =>
       call.method === "POST"
@@ -163,37 +154,82 @@ describe("Tree", () => {
     render(<App auth={auth} />);
     await ready();
     expect(screen.queryByLabelText("Rename top")).toBeNull();
-    expect(screen.queryByText("Add files")).toBeNull();
+    expect(tree().getByText("top").closest(".row")!.getAttribute("draggable")).toBeNull();
+  });
+});
+
+describe("dragging a document to another folder", () => {
+  const docPath = `/domains/${work.id}/documents/${top}`;
+  const setup = (title: string) =>
+    stubApi(
+      [work],
+      folders,
+      (call) => (call.path === docPath && call.method === "GET" ? document(top, "top.md", title, "body") : undefined),
+      (call) =>
+        call.path === `${docPath}/move`
+          ? { ...document(top, "projects/top.md", title, ""), version: "v2", links_rewritten: 2 }
+          : undefined,
+    );
+  const drag = (from: string, onto: string) => {
+    const dataTransfer = { types: ["application/x-split-brain-document"], setData: () => {} };
+    const source = tree().getByText(from).closest(".row")!;
+    const target = tree().getByText(onto).closest(".row")!;
+    fireEvent.dragStart(source, { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer });
+    fireEvent.drop(target, { dataTransfer });
+    fireEvent.dragEnd(source, { dataTransfer });
+  };
+
+  it("moves it there, with its current version, and says what happened", async () => {
+    const calls = setup("Project note");
+    render(<App auth={auth} />);
+    await ready();
+    drag("top", "📁 projects");
+    expect(await screen.findByText("Project note: Moved. 2 links rewritten.")).toBeTruthy();
+    const move = calls.find((call) => call.path.endsWith("/move"))!;
+    expect(move.body).toEqual({ path: "projects/top.md" });
+    expect(move.headers["If-Match"]).toBe('"v1"');
+    // A renamed document keeps its name.
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+  });
+
+  it("does nothing when let go on its own folder", async () => {
+    const calls = setup("top.md");
+    render(<App auth={auth} />);
+    await ready();
+    drag("top", "/");
+    expect(calls.some((call) => call.path.endsWith("/move"))).toBe(false);
   });
 });
 
 describe("a moved document's name", () => {
-  const docPath = `/domains/${work.id}/documents/${note}`;
+  const docPath = `/domains/${work.id}/documents/${top}`;
   const setup = (title: string) => {
     const calls = stubApi(
       [work],
       folders,
-      (call) => (call.path === docPath && call.method === "GET" ? document(note, "a/note.md", title, "body") : undefined),
+      (call) => (call.path === docPath && call.method === "GET" ? document(top, "top.md", title, "body") : undefined),
       (call) =>
         call.path === `${docPath}/move`
-          ? { ...document(note, "a/moved.md", title, ""), version: "v2", links_rewritten: 0 }
+          ? { ...document(top, "moved.md", title, ""), version: "v2", links_rewritten: 0 }
           : undefined,
-      (call) => (call.method === "PUT" ? { ...document(note, "a/moved.md", "moved", ""), version: "v3", merged: false } : undefined),
+      (call) => (call.method === "PUT" ? { ...document(top, "moved.md", "moved", ""), version: "v3", merged: false } : undefined),
     );
-    history.replaceState(null, "", `/d/${work.id}/doc/${note}`);
     return calls;
   };
   const move = async () => {
     render(<App auth={auth} />);
-    await screen.findByRole("heading", { level: 1 });
-    fireEvent.click(screen.getByText("Move"));
-    fireEvent.change(screen.getByLabelText(/New path/), { target: { value: "a/moved.md" } });
-    fireEvent.click(screen.getAllByText("Move").at(-1)!);
-    await screen.findByText(/Moved/);
+    await ready();
+    fireEvent.contextMenu(tree().getByText("top"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move…" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("File name"), { target: { value: "moved.md" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   };
 
   it("follows the file when it matched the file", async () => {
-    const calls = setup("note.md");
+    const calls = setup("top.md");
     await move();
     const put = calls.find((call) => call.method === "PUT")!;
     expect(put.body).toEqual({ title: "moved.md" });

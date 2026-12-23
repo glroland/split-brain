@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NewDocumentDialog, NewFolderDialog } from "../CreateDialogs";
-import { useDomain, useSession } from "../context";
+import { useDomain, useSession, useTree } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
 import { Icon } from "../Icon";
@@ -14,9 +14,11 @@ export function Browse({ path }: { path: string }) {
   const { api, me } = useSession();
   const domain = useDomain();
   const base = `/d/${domain.id}`;
+  // Moves and uploads made from the tree show here too.
+  const { stamp } = useTree();
   const { data, error, loading } = useLoad(
     (signal) => api.get<Folder>(`/domains/${domain.id}/folders`, { query: { path }, signal }),
-    [domain.id, path],
+    [domain.id, path, stamp],
   );
   // A link to a document that does not exist arrives here asking to make it.
   const wanted = useLocation().search.get("new");

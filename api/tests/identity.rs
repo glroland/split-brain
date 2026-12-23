@@ -57,11 +57,22 @@ async fn a_second_account_in_one_realm_needs_a_reset() {
     let second = api.realm.user("second", "ann@example.com");
     assert_eq!(domains(&api, &second).await, json!([]));
 
+    let listed = |linked: bool| json!({ "email": "ann@example.com", "linked": linked });
+    let (status, _) = api.get("/users", &second).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (_, users) = api.get("/users", &admin).await;
+    assert!(users.as_array().unwrap().contains(&listed(true)), "{users}");
+
     let reset = "/users/sign-ins?email=Ann@example.com";
     let (status, _) = api.delete(reset, &second).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = api.delete(reset, &admin).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, users) = api.get("/users", &admin).await;
+    assert!(
+        users.as_array().unwrap().contains(&listed(false)),
+        "{users}"
+    );
     assert_eq!(domains(&api, &second).await[0]["role"], "admin");
 
     // The old account does not come back by its `sub` matching the user ID.

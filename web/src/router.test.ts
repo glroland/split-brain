@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readableOn } from "./colour";
 import { match } from "./router";
 
 describe("match", () => {
@@ -12,12 +11,5 @@ describe("match", () => {
     expect(match("/d/:domain", "/d")).toBeNull();
     expect(match("/d/:domain", "/d/abc/more")).toBeNull();
     expect(match("/d/:domain", "/x/abc")).toBeNull();
-  });
-});
-
-describe("readableOn", () => {
-  it("picks the text colour with contrast", () => {
-    expect(readableOn("#facc15")).toBe("#000000");
-    expect(readableOn("#1d4ed8")).toBe("#ffffff");
   });
 });

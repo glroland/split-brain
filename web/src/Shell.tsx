@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { readableOn } from "./colour";
 import { DomainContext, ImagesContext, TreeContext, useDomain, useSession } from "./context";
+import { DomainMenu } from "./DomainMenu";
 import { createImageLoader } from "./images";
 import { Icon } from "./Icon";
 import { Link } from "./Link";
@@ -55,9 +55,6 @@ export function Shell() {
   }, [domain, system, first, me.system_admin]);
 
   const shown = system ? null : domain;
-  const style = shown
-    ? ({ "--domain": shown.colour, "--on-domain": readableOn(shown.colour) } as React.CSSProperties)
-    : undefined;
   const sections = ["new", "upload", "search", "trash", "admin"];
   const here = (section: string) => {
     const prefix = `/d/${shown?.id}`;
@@ -68,7 +65,7 @@ export function Shell() {
   const base = shown ? `/d/${shown.id}` : "";
 
   return (
-    <div className="shell" style={style}>
+    <div className="shell">
       <header className="band">
         {domain && !system && (
           <button
@@ -85,16 +82,10 @@ export function Shell() {
         <Link to="/" className="brand" aria-label="Split Brain home">
           <Logo />
         </Link>
-        {system && <span className="domain-name">System</span>}
-        {me.domains.length > 0 && (
-          <select aria-label="Domain" value={shown?.id ?? ""} onChange={(event) => navigate(`/d/${event.target.value}`)}>
-            {!shown && <option value="">Choose a domain</option>}
-            {me.domains.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+        {me.domains.length > 0 ? (
+          <DomainMenu domains={me.domains} current={shown} fallback={system ? "System" : "Choose a domain"} />
+        ) : (
+          system && <span className="domain-name">System</span>
         )}
         <nav aria-label="Main" className="main-nav">
           {shown && (

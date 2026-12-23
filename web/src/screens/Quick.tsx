@@ -5,6 +5,7 @@ import { Editor, type EditorHandle } from "../Editor";
 import { FolderPicker } from "../FolderPicker";
 import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
 import { CodeBar } from "../FormatBar";
+import { Icon } from "../Icon";
 import { addImages, loaderFor } from "../images";
 import { Problem } from "../Link";
 import { defaultTitle, isTableKind, isTextKind, join, kindOf, languageFor } from "../names";
@@ -82,7 +83,10 @@ export function Quick() {
   const domain = useDomain();
   const { changed, reveal, revealed } = useTree();
   // Where the person was looking, or the folder a menu or button named.
-  const asked = useLocation().search.get("folder");
+  const search = useLocation().search;
+  const asked = search.get("folder");
+  // The type the New menu asked for, as the extension that makes it.
+  const askedExt = TYPES.find((type) => type.kind === search.get("type"))?.ext ?? "md";
   const [folder, setFolder] = useState(() => asked ?? revealed?.folder ?? "");
   // Asked again from the tree while this screen is open: follow it.
   const was = useRef(asked);
@@ -91,7 +95,7 @@ export function Quick() {
     was.current = asked;
     setFolder(asked ?? "");
   }, [asked]);
-  const [first, setFirst] = useState(() => defaultName());
+  const [first, setFirst] = useState(() => withExtension(defaultName(), askedExt));
   const [name, setName] = useState(first);
   const [body, setBody] = useState("");
   const [choosing, setChoosing] = useState(false);
@@ -101,6 +105,16 @@ export function Quick() {
   const saved = useRef(false);
   const bodyRef = useRef(body);
   bodyRef.current = body;
+
+  // Another type picked from the New menu while this screen is open.
+  const wasExt = useRef(askedExt);
+  useEffect(() => {
+    if (wasExt.current === askedExt) return;
+    wasExt.current = askedExt;
+    const next = withExtension(name, askedExt);
+    if (name === first) setFirst(next);
+    setName(next);
+  }, [askedExt, name, first]);
 
   // The cursor starts in the text; the name is there to accept or replace.
   useEffect(() => editor.current?.focus(), []);
@@ -160,6 +174,7 @@ export function Quick() {
 
   return (
     <section className="quick">
+      <header className="file-head">
       <div className="quick-head">
         <input
           className="quick-name"
@@ -214,14 +229,12 @@ export function Quick() {
           title="Choose a folder"
           onClick={() => setChoosing(true)}
         >
+          <Icon name="folder" />
           {folder ? `/ ${folder.split("/").join(" / ")} /` : "/"}
         </button>
-        {ready ? (
-          <span className="meta">{quickFile(name)}</span>
-        ) : (
-          <span className="meta">Give it a name to save it.</span>
-        )}
+        {!ready && <span className="meta">Give it a name to save it.</span>}
       </p>
+      </header>
       {problem && (
         <p role="alert" className="problem">
           {problem}

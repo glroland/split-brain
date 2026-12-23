@@ -99,7 +99,7 @@ describe("Quick", () => {
     stubApi([work], (call) => (call.path.endsWith("/folders") ? { path: "projects", folders: [], documents: [] } : undefined));
     render(<App auth={auth} />);
     await screen.findByText("This folder has no documents.");
-    fireEvent.click(screen.getByRole("link", { name: "New" }));
+    fireEvent.click(screen.getByRole("link", { name: "New markdown document" }));
     await screen.findByLabelText("Document name");
     expect(screen.getByTitle("Choose a folder").textContent).toBe("/ projects /");
   });
@@ -108,17 +108,17 @@ describe("Quick", () => {
     stubApi([reader], emptyFolder);
     render(<App auth={auth} />);
     await screen.findByText("You can read this domain but not change it.");
-    expect(screen.queryByRole("link", { name: "New" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "New markdown document" })).toBeNull();
   });
 });
 
 describe("the header", () => {
-  it("puts New first, after the domain picker, and System is an icon", async () => {
+  it("puts + first, after the domain picker, and System is an icon", async () => {
     history.replaceState(null, "", `/d/${home.id}`);
     stubApi(systemAdmin([home]), emptyFolder);
     render(<App auth={auth} />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["New", "Upload", "Browse", "Search", "Admin"]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["", "Upload", "Browse", "Search", "Admin"]);
     const system = screen.getByRole("link", { name: "System" });
     expect(system.textContent).toBe("");
     expect(system.querySelector("svg")).not.toBeNull();

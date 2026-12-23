@@ -14,38 +14,55 @@ const nav = async () => within(await screen.findByRole("navigation", { name: "Ma
 const asRead = { ...work, role: "read" };
 
 describe("the New button", () => {
-  it("still starts a markdown document when pressed on its own", async () => {
+  it("starts a markdown document straight from the + button", async () => {
     stubApi([work]);
     render(<App auth={auth} />);
-    const link = await (await nav()).findByRole("link", { name: "New" });
+    const link = await (await nav()).findByRole("link", { name: "New markdown document" });
     expect(link.getAttribute("href")).toBe(`/d/${work.id}/new`);
     fireEvent.click(link);
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/new`));
   });
 
-  it("lists what else can be made when its arrow is pressed", async () => {
+  it("lists every kind of thing that can be made", async () => {
     stubApi([work]);
     render(<App auth={auth} />);
-    const caret = await (await nav()).findByRole("button", { name: "More ways to create" });
-    expect(caret.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(caret);
+    const menuButton = await (await nav()).findByRole("button", { name: "New" });
+    expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(menuButton);
     const menu = await screen.findByRole("menu", { name: "Create" });
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "New Markdown Document",
-      "New Forum",
-      "New Folder",
+      "Markdown Document",
+      "Text File",
+      "YAML File",
+      "JSON File",
+      "CSV Table",
+      "Forum",
+      "Folder",
       "Import from URL",
       "Upload Files",
     ]);
-    expect(caret.getAttribute("aria-expanded")).toBe("true");
+    expect(menuButton.getAttribute("aria-expanded")).toBe("true");
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("starts the type picked from the menu", async () => {
+    stubApi([work]);
+    render(<App auth={auth} />);
+    fireEvent.click(await (await nav()).findByRole("button", { name: "New" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("YAML File"));
+    const name = (await screen.findByLabelText("Document name")) as HTMLInputElement;
+    expect(name.value.endsWith(".yaml")).toBe(true);
+    // Picking another type while the screen is open changes the extension.
+    fireEvent.click(await (await nav()).findByRole("button", { name: "New" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("CSV Table"));
+    await waitFor(() => expect(name.value.endsWith(".csv")).toBe(true));
   });
 
   it("goes to the upload screen from the menu", async () => {
     stubApi([work]);
     render(<App auth={auth} />);
-    fireEvent.click(await (await nav()).findByRole("button", { name: "More ways to create" }));
+    fireEvent.click(await (await nav()).findByRole("button", { name: "New" }));
     fireEvent.click(within(await screen.findByRole("menu")).getByText("Upload Files"));
     await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/upload`));
   });
@@ -58,8 +75,8 @@ describe("the New button", () => {
         : undefined,
     );
     render(<App auth={auth} />);
-    fireEvent.click(await (await nav()).findByRole("button", { name: "More ways to create" }));
-    fireEvent.click(within(await screen.findByRole("menu")).getByText("New Forum"));
+    fireEvent.click(await (await nav()).findByRole("button", { name: "New" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("Forum"));
 
     const dialog = await screen.findByRole("dialog", { name: "New forum" });
     const create = within(dialog).getByText("Create") as HTMLButtonElement;
@@ -76,8 +93,8 @@ describe("the New button", () => {
     render(<App auth={auth} />);
     const main = await nav();
     await main.findByRole("link", { name: "Browse" });
-    expect(main.queryByRole("button", { name: "More ways to create" })).toBeNull();
-    expect(main.queryByRole("link", { name: "New" })).toBeNull();
+    expect(main.queryByRole("button", { name: "New" })).toBeNull();
+    expect(main.queryByRole("link", { name: "New markdown document" })).toBeNull();
   });
 });
 
@@ -112,7 +129,7 @@ describe("importing a web page", () => {
       return undefined;
     });
     render(<App auth={auth} />);
-    fireEvent.click(await (await nav()).findByRole("button", { name: "More ways to create" }));
+    fireEvent.click(await (await nav()).findByRole("button", { name: "New" }));
     fireEvent.click(within(await screen.findByRole("menu")).getByText("Import from URL"));
 
     const first = await screen.findByRole("dialog", { name: "Import from URL" });

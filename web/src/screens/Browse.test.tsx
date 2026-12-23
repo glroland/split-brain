@@ -100,24 +100,6 @@ describe("DocumentView", () => {
     expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ add: ["y"], remove: [] });
   });
 
-  it("moves with the version tag and reports rewritten links", async () => {
-    const calls = stubApi([work], handlers({ current: [] }), (call) =>
-      call.path === `${docPath}/move`
-        ? { ...document(id, "a/renamed.md", "A note", ""), links_rewritten: 2 }
-        : undefined,
-    );
-    history.replaceState(null, "", `/d/${work.id}/doc/${id}`);
-    render(<App auth={auth} />);
-    await screen.findByRole("heading", { name: "A note" });
-    fireEvent.click(screen.getByText("Move"));
-    fireEvent.change(screen.getByLabelText(/New path/), { target: { value: "a/renamed.md" } });
-    fireEvent.click(screen.getByText("Move"));
-    expect(await screen.findByText("Moved. 2 links rewritten.")).toBeTruthy();
-    const move = calls.find((call) => call.path.endsWith("/move"));
-    expect(move?.headers["If-Match"]).toBe('"v1"');
-    expect(move?.body).toEqual({ path: "a/renamed.md" });
-  });
-
   it("deletes after confirmation and returns to the folder", async () => {
     const calls = stubApi([work], handlers({ current: [] }), (call) =>
       call.method === "DELETE" ? new Response(null, { status: 204 }) : undefined,

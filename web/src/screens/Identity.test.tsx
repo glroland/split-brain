@@ -30,15 +30,27 @@ describe("deleting a domain", () => {
 });
 
 describe("resetting a sign-in", () => {
-  it("is for a system admin, after confirming", async () => {
-    history.replaceState(null, "", `/system/domains/${work.id}`);
-    const members = [{ email: "ann@example.com", agent: null, role: "read", signed_in: true }];
+  it("is done on the Users tab, after confirming", async () => {
+    history.replaceState(null, "", "/system/users");
+    const users = [{ email: "ann@example.com", linked: true }, { email: "bo@example.com", linked: false }];
     const calls = stubApi(systemAdmin([]), (call) =>
-      call.method === "DELETE" ? noContent() : call.path === "/domains" ? [work] : call.path.endsWith("/members") ? members : undefined,
+      call.method === "DELETE" ? noContent() : call.path === "/users" ? users : undefined,
     );
     render(<App auth={auth} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Reset sign-in" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset sign-in of ann@example.com" }));
+    expect(screen.queryByRole("button", { name: "Reset sign-in of bo@example.com" })).toBeNull();
     fireEvent.click(screen.getByText("Confirm reset"));
-    await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/users/sign-ins"));
+    await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.query.get("email")).toBe("ann@example.com"));
+  });
+
+  it("is not on a domain's member list", async () => {
+    history.replaceState(null, "", `/system/domains/${work.id}`);
+    const members = [{ email: "ann@example.com", agent: null, role: "read", signed_in: true }];
+    stubApi(systemAdmin([]), (call) =>
+      call.path === "/domains" ? [work] : call.path.endsWith("/members") ? members : undefined,
+    );
+    render(<App auth={auth} />);
+    await screen.findByRole("button", { name: "Remove ann@example.com" });
+    expect(screen.queryByRole("button", { name: /Reset sign-in/ })).toBeNull();
   });
 });

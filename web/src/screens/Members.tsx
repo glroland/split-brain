@@ -12,12 +12,11 @@ const keyOf = (member: Member) => (member.email ? { email: member.email } : { ag
 
 /** Roles in one domain. Works for a domain admin and for a system admin. */
 export function Members({ domainId, archived }: { domainId: string; archived: boolean }) {
-  const { api, me } = useSession();
+  const { api } = useSession();
   const url = `/domains/${domainId}/members`;
   const list = useLoad((signal) => api.get<Member[]>(url, { signal }), [url]);
   const [error, setError] = useState<Error>();
   const [removing, setRemoving] = useState<string>();
-  const [resetting, setResetting] = useState<string>();
   const [who, setWho] = useState("");
   const [role, setRole] = useState<Role>("read");
 
@@ -85,17 +84,18 @@ export function Members({ domainId, archived }: { domainId: string; archived: bo
                 <strong>{name}</strong>
                 {member.email && !member.signed_in && <span className="meta">waiting for first sign-in</span>}
               </span>
-              <span className="member-role">
-                <select
-                  aria-label={`Role of ${name}`}
-                  value={member.role}
-                  disabled={archived}
-                  onChange={(event) => void set(keyOf(member), event.target.value as Role)}
-                >
-                  {roles.filter((r) => member.agent === null || r !== "admin").map((r) => (
-                    <option key={r} value={r}>{roleName[r]}</option>
-                  ))}
-                </select>
+              <select
+                className="member-role"
+                aria-label={`Role of ${name}`}
+                value={member.role}
+                disabled={archived}
+                onChange={(event) => void set(keyOf(member), event.target.value as Role)}
+              >
+                {roles.filter((r) => member.agent === null || r !== "admin").map((r) => (
+                  <option key={r} value={r}>{roleName[r]}</option>
+                ))}
+              </select>
+              <span className="member-actions">
                 {removing === name ? (
                   <>
                     <button
@@ -113,7 +113,7 @@ export function Members({ domainId, archived }: { domainId: string; archived: bo
                 ) : (
                   <button
                     type="button"
-                    className="ghost danger-hover"
+                    className="ghost danger-hover row-button"
                     aria-label={`Remove ${name}`}
                     title="Remove from this domain"
                     disabled={archived}
@@ -121,35 +121,6 @@ export function Members({ domainId, archived }: { domainId: string; archived: bo
                   >
                     <Icon name="close" />
                   </button>
-                )}
-              </span>
-              <span className="member-extra">
-                {me.system_admin && member.email && member.signed_in && (
-                  resetting === name ? (
-                    <>
-                      <span className="meta">For a new account in the same Keycloak realm. It links at the next sign-in, in every domain.</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetting(undefined);
-                          void attempt(() => api.request("DELETE", "/users/sign-ins", { query: { email: member.email! } }));
-                        }}
-                      >
-                        Confirm reset
-                      </button>
-                      <button type="button" onClick={() => setResetting(undefined)}>Cancel</button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="ghost"
-                      aria-label="Reset sign-in"
-                      title="Reset sign-in: use when this person's Keycloak account was deleted and made again"
-                      onClick={() => setResetting(name)}
-                    >
-                      <Icon name="reset" />
-                    </button>
-                  )
                 )}
               </span>
             </li>

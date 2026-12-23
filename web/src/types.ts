@@ -194,3 +194,9 @@ export interface BackupView {
   failing: boolean;
   targets: BackupTarget[];
 }
+
+/** A person who has signed in. `linked` is false after a reset, until they sign in again. */
+export interface User {
+  email: string;
+  linked: boolean;
+}

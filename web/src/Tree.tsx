@@ -4,13 +4,14 @@ import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { NewFolderDialog } from "./CreateDialogs";
 import { MoveDialog, PropertiesDialog, TrashDocumentDialog, TrashFolderDialog } from "./TreeDialogs";
 import { useDomain, useSession, useTree } from "./context";
+import { moveDocument } from "./documentActions";
 import { Problem } from "./Link";
 import { TypeBadge } from "./TypeBadge";
 import { encodePath, newDocument, uploadPage } from "./links";
 import { defaultTitle, folderOf, isTextKind, join } from "./names";
 import { match, navigate, useLocation } from "./router";
-import { canWrite, type Folder, type Summary } from "./types";
-import { type UploadReport, uploadFiles } from "./upload";
+import { canWrite, type DocumentFull, type Folder, type Summary } from "./types";
+import { uploadFiles } from "./upload";
 
 /** Drops absent entries, and any divider at an end or next to another. */
 function tidy(items: (MenuItem | null | false)[]): (MenuItem | null)[] {
@@ -36,6 +37,16 @@ function carriesFiles(event: Event): boolean {
 /** What the top of the tree is called; the domain name would be confusing there. */
 export const ROOT_LABEL = "/";
 
+const DOCUMENT_DRAG = "application/x-split-brain-document";
+
+/** How long a dragged document rests on a closed folder before it opens. */
+const SPRING_MS = 700;
+
+interface Report {
+  said?: string;
+  failed: { name: string; reason: string }[];
+}
+
 /** The sidebar: the domain's folders and documents, opened as you go. */
 export function Tree() {
   const { api } = useSession();
@@ -57,10 +68,12 @@ export function Tree() {
   const [focus, setFocus] = useState("f:");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
-  const [report, setReport] = useState<UploadReport | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const tree = useRef<HTMLUListElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
+  // The document being dragged to another folder. A drag's data cannot be read until it is dropped.
+  const dragged = useRef<Summary | null>(null);
+  const spring = useRef<{ folder: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -144,7 +157,8 @@ export function Tree() {
     setReport(null);
     const result = await uploadFiles(api, domain.id, folder, files);
     setBusy(false);
-    setReport(result);
+    const added = result.created === 1 ? "1 document" : `${result.created} documents`;
+    setReport({ said: result.created > 0 ? `Added ${added}.` : undefined, failed: result.failed });
     if (result.created > 0) {
       open(folder);
       changed();
@@ -164,27 +178,90 @@ export function Tree() {
     };
   }, []);
 
-  /** Dropping files on an item adds them to its folder. */
+  /** Moves a dragged document into a folder, keeping its file name. */
+  async function move(doc: Summary, folder: string) {
+    if (busy) return;
+    const file = doc.path.split("/").pop()!;
+    setBusy(true);
+    setReport(null);
+    try {
+      // The tree's copy of the version may be older than the document.
+      const { data } = await api.request<DocumentFull>("GET", `/domains/${domain.id}/documents/${doc.id}`);
+      const { said } = await moveDocument(api, domain.id, data, join(folder, file));
+      setReport({ said: `${data.title}: ${said}`, failed: [] });
+      open(folder);
+      changed();
+    } catch (failure) {
+      setReport({ failed: [{ name: file, reason: toError(failure).message }] });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const unspring = () => {
+    if (spring.current) clearTimeout(spring.current.timer);
+    spring.current = null;
+  };
+  useEffect(() => unspring, []);
+
+  const endDrag = () => {
+    unspring();
+    dragged.current = null;
+    setDropOn(null);
+  };
+
+  /** Dropping files on an item adds them to its folder; dropping a document moves it there. */
   const target = (folder: string) =>
     writable
       ? {
           onDragOver: (event: DragEvent) => {
-            if (!carriesFiles(event.nativeEvent)) return;
-            event.preventDefault();
+            const doc = dragged.current;
+            const files = carriesFiles(event.nativeEvent);
+            if (!files && !doc) return;
             event.stopPropagation();
-            event.dataTransfer.dropEffect = "copy";
+            // Its own folder takes nothing, and nor may the tree behind it.
+            if (doc && folderOf(doc.path) === folder) {
+              unspring();
+              setDropOn(null);
+              return;
+            }
+            event.preventDefault();
+            event.dataTransfer.dropEffect = doc ? "move" : "copy";
             setDropOn(folder);
+            if (spring.current?.folder !== folder) {
+              unspring();
+              spring.current = { folder, timer: setTimeout(() => open(folder), SPRING_MS) };
+            }
           },
           onDragLeave: (event: DragEvent) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropOn((now) => (now === folder ? null : now));
+            if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+            if (spring.current?.folder === folder) unspring();
+            setDropOn((now) => (now === folder ? null : now));
           },
           onDrop: (event: DragEvent) => {
-            if (!carriesFiles(event.nativeEvent)) return;
+            const doc = dragged.current;
+            const files = carriesFiles(event.nativeEvent);
+            if (!files && !doc) return;
             event.preventDefault();
             event.stopPropagation();
-            setDropOn(null);
-            void send(folder, Array.from(event.dataTransfer.files));
+            endDrag();
+            if (!doc) void send(folder, Array.from(event.dataTransfer.files));
+            else if (folderOf(doc.path) !== folder) void move(doc, folder);
           },
+        }
+      : {};
+
+  /** A document row can be picked up and put on a folder. */
+  const source = (doc: Summary) =>
+    writable && renaming !== doc.id
+      ? {
+          draggable: true,
+          onDragStart: (event: DragEvent) => {
+            dragged.current = doc;
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData(DOCUMENT_DRAG, doc.id);
+          },
+          onDragEnd: endDrag,
         }
       : {};
 
@@ -362,9 +439,8 @@ export function Tree() {
         data-doc={doc.id}
         tabIndex={focus === key ? 0 : -1}
       >
-        <div className={`row${activeDoc === doc.id ? " current" : ""}${dropOn === folderOf(doc.path) ? " drop" : ""}`} {...target(folderOf(doc.path))} {...menuProps({ doc }, key)}>
+        <div className={`row doc${activeDoc === doc.id ? " current" : ""}`} {...source(doc)} {...target(folderOf(doc.path))} {...menuProps({ doc }, key)}>
           <span className="twist" aria-hidden="true" />
-          <TypeBadge kind={doc.type} />
           {renaming === doc.id ? (
             <RenameBox
               doc={doc}
@@ -380,6 +456,7 @@ export function Tree() {
                 className="name"
                 href={address(`${base}/doc/${doc.id}`)}
                 tabIndex={-1}
+                draggable={false}
                 title={renamed ? `File: ${file}` : undefined}
                 onClick={(event) => {
                   event.preventDefault();
@@ -388,6 +465,7 @@ export function Tree() {
               >
                 {doc.title}
               </a>
+              <TypeBadge kind={doc.type} />
               {writable && (
                 <button type="button" className="row-action" tabIndex={-1} aria-label={`Rename ${doc.title}`} onClick={() => setRenaming(doc.id)}>
                   ✎
@@ -407,7 +485,20 @@ export function Tree() {
     const full = trashed !== null && trashed > 0;
     const on = Boolean(match("/d/:domain/trash", here));
     return (
-      <li key={key} role="treeitem" aria-selected={on} data-key={key} data-trash="" tabIndex={focus === key ? 0 : -1}>
+      <li
+        key={key}
+        role="treeitem"
+        aria-selected={on}
+        data-key={key}
+        data-trash=""
+        tabIndex={focus === key ? 0 : -1}
+        // A document let go here must not fall through to the top folder.
+        onDragOver={(event) => {
+          if (!dragged.current) return;
+          event.stopPropagation();
+          setDropOn(null);
+        }}
+      >
         <div className={`row trash${on ? " current" : ""}${full ? " full" : " empty"}`}>
           <span className="twist" aria-hidden="true" />
           <a
@@ -454,7 +545,6 @@ export function Tree() {
   };
 
   const isOpen = expanded.has("");
-  const into = activeFolder ?? "";
   return (
     <nav aria-label="Documents" className="tree-nav" {...target("")}>
       <ul role="tree" aria-label="Documents" className="tree" ref={tree} onKeyDown={onKeyDown} onFocus={(event) => {
@@ -489,28 +579,14 @@ export function Tree() {
           {isOpen && contents("")}
         </li>
       </ul>
-      {writable && (
-        <p className="upload">
-          <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
-            {busy ? "Adding…" : "Add files"}
-          </button>
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            aria-label="Files"
-            onChange={(event) => {
-              void send(into, Array.from(event.target.files ?? []));
-              event.target.value = "";
-            }}
-          />
-          <span className="meta">or drop them on a folder</span>
+      {busy && (
+        <p role="status" className="meta">
+          Working…
         </p>
       )}
       {report && (
         <div role="status" className="report">
-          {report.created > 0 && <p>Added {report.created === 1 ? "1 document" : `${report.created} documents`}.</p>}
+          {report.said && <p>{report.said}</p>}
           {report.failed.map((one, i) => (
             <p key={i} className="problem">
               {one.name}: {one.reason}

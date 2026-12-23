@@ -12,7 +12,7 @@ import { CodeBar, FormatBar } from "../FormatBar";
 import { Link, Problem } from "../Link";
 import { MarkdownView } from "../MarkdownView";
 import { useOpenPath } from "../openPath";
-import { isTableKind, isTextKind, languageFor } from "../names";
+import { folderOf, isTableKind, isTextKind, languageFor } from "../names";
 import { navigate } from "../router";
 import { canWrite, type DocumentFull, type Saved, type Summary } from "../types";
 
@@ -218,8 +218,9 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
   return (
     <section className="edit">
       <p className="crumbs">
-        <Link to={`/d/${domain.id}/doc/${initial.id}`}>← Back to the document</Link> · {initial.path}
+        <Link to={`/d/${domain.id}/doc/${initial.id}`}>← Back to the document</Link>
       </p>
+      <header className="file-head">
       <div className="toolbar">
         <h1>{initial.title}</h1>
         <span role="status" className={`save-state ${status.kind}`}>{label[status.kind]}</span>
@@ -239,6 +240,11 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
           Done
         </button>
       </div>
+      <p className="file-path">
+        <Icon name="folder" />
+        {folderOf(initial.path) ? `/ ${folderOf(initial.path).split("/").join(" / ")} /` : "/"}
+      </p>
+      </header>
       {notice && <p role="status" className="notice">{notice}</p>}
       {status.kind === "error" && <Problem error={status.error} />}
       {status.kind === "conflict" ? (
