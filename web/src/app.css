@@ -2268,7 +2268,8 @@ select.member-role {
 }
 
 /* --- A file's own head, apart from what is in it ----------------------- */
-.doc-head > h1 {
+.doc-head > h1,
+.doc-head > .crumbs {
   flex: 0 1 auto;
   margin-right: auto;
   font-size: 1.75rem;
@@ -2278,6 +2279,12 @@ select.member-role {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* The Browse page's folder path is its title; its links take the same colour. */
+.doc-head > .crumbs a {
+  color: inherit;
+  text-decoration-color: #8b5cf6;
 }
 
 /* The page's text sits on its own sheet. */
