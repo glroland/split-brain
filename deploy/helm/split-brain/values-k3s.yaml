@@ -9,7 +9,7 @@
 # prefix needs a web image built with that support.
 image:
   registry: registry.home.glroland.com
-  tag: "8"
+  tag: "11"
   # Made by deploy/create-secrets.sh k3s.
   pullSecrets:
     - name: split-brain-k3s-pull-secret
