@@ -88,6 +88,8 @@ pub struct UpdateFilter {
     pub since: Option<String>,
     pub document: Option<String>,
     pub limit: usize,
+    /// Latest first, rather than oldest first.
+    pub newest: bool,
 }
 
 #[derive(Default)]
@@ -175,7 +177,7 @@ impl Docs {
         self.state.call(move |conn| changes(conn, &filter)).await
     }
 
-    /// Changes oldest first, from a bookmark or a date, for a reader to follow.
+    /// Changes from a bookmark or a date, for a reader to follow.
     pub async fn updates(&self, filter: UpdateFilter) -> Result<Vec<UpdateEntry>, ApiError> {
         self.state
             .call(move |conn| {
@@ -192,7 +194,11 @@ impl Docs {
                     sql.push_str(" AND document = ?");
                     args.push(document.clone().into());
                 }
-                sql.push_str(" ORDER BY seq ASC LIMIT ?");
+                sql.push_str(if filter.newest {
+                    " ORDER BY seq DESC LIMIT ?"
+                } else {
+                    " ORDER BY seq ASC LIMIT ?"
+                });
                 args.push((filter.limit as i64).into());
                 let mut statement = conn.prepare(&sql)?;
                 let rows = statement.query_map(rusqlite::params_from_iter(args), |row| {

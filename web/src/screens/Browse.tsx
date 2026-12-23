@@ -7,6 +7,7 @@ import { Icon } from "../Icon";
 import { Link, Problem } from "../Link";
 import { encodePath, newDocument, uploadPage } from "../links";
 import { folderOf } from "../names";
+import { RecentChanges } from "./RecentChanges";
 import { navigate, useLocation } from "../router";
 import { canWrite, type Folder } from "../types";
 
@@ -26,7 +27,7 @@ export function Browse({ path }: { path: string }) {
   const crumbs = path.split("/").filter(Boolean);
 
   return (
-    <section>
+    <section className={path ? undefined : "home"}>
       <div className="doc-head">
         <nav aria-label="Folder" className="crumbs">
           <Link to={`${base}/browse`}>{domain.name}</Link>
@@ -88,6 +89,7 @@ export function Browse({ path }: { path: string }) {
           {data.folders.length + data.documents.length === 0 && <p>This folder has no documents.</p>}
         </>
       )}
+      {!path && <RecentChanges />}
       {dialog === "document" && (
         <NewDocumentDialog folder={wanted ? folderOf(wanted) : path} name={wanted ? (wanted.split("/").pop() ?? "") : ""} onClose={() => setDialog(null)} />
       )}

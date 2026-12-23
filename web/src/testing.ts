@@ -45,6 +45,8 @@ export function stubApi(who: unknown[] | Who, ...handlers: Handler[]) {
     }
     // The folder tree beside every screen reads the domain's folders.
     if (call.path.endsWith("/folders")) return Response.json({ path: call.query.get("path") ?? "", folders: [], documents: [] });
+    // As does the top folder's Recent changes panel.
+    if (call.path.endsWith("/updates")) return Response.json({ items: [], bookmark: 0, more: false });
     return Response.json({ title: "Not Found", status: 404 }, { status: 404 });
   });
   vi.stubGlobal("fetch", fetch);

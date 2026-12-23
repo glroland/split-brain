@@ -128,6 +128,18 @@ export interface TrashEntry {
   seq: number;
 }
 
+/** A change as any reader of the domain sees it. */
+export interface UpdateEntry {
+  seq: number;
+  at: string;
+  actor: string;
+  via: string | null;
+  document: string;
+  kind: string;
+  title: string;
+  reason: string | null;
+}
+
 export interface ChangeEntry {
   seq: number;
   at: string;

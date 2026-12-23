@@ -255,6 +255,22 @@ async fn a_reader_follows_changes_from_a_bookmark_or_a_date() {
     assert_eq!(next["items"].as_array().unwrap().len(), 1);
     assert!(next["bookmark"].as_i64().unwrap() > bookmark);
 
+    // Newest first, with no bookmark or date needed (F100).
+    let (status, latest) = s
+        .api
+        .get(&format!("{updates}?order=newest&limit=2"), &s.reader)
+        .await;
+    assert_eq!(status, OK, "{latest}");
+    assert_eq!(latest["items"][0]["title"], "c.md");
+    assert_eq!(latest["items"][1]["kind"], "delete");
+    assert_eq!(latest["bookmark"], latest["items"][0]["seq"]);
+    assert_eq!(latest["more"], true);
+    let (status, _) = s
+        .api
+        .get(&format!("{updates}?order=sideways&after=0"), &s.reader)
+        .await;
+    assert_eq!(status, BAD_REQUEST);
+
     // One document, a date, and paging.
     let (_, one) = s
         .api

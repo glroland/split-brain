@@ -152,6 +152,7 @@ Everything stored is a document, and its type decides how it is shown, edited an
 | F96 | Each document in the folder tree carries a small type badge in a solid colour box: `MD` for markdown, `F` for a forum, and a short code for each other type | 1a |
 | F97 | The header has a + button that starts a markdown document at once, and a New button whose menu lists the things that can be made: a markdown document, text, YAML, JSON and CSV files, a forum, a folder, Import from URL (F98) and Upload Files | 1a |
 | F98 | Import a web page as a markdown document: give a web address, and the AI keeps the page's main content (no menus, adverts or search) as markdown, shown for you to edit before it is saved as an unreviewed document that names its address as the source. Only public web addresses are fetched, and it needs the AI switch that chat needs | 1b |
+| F100 | The first screen after sign-in is the top folder of a domain. It shows, at the bottom right, the last week's changes in that domain, newest first: the document, what was done, who did it (person or agent), when, and the reason if one was given. Anyone who can read the domain sees it | 1b |
 
 ### Finding and agent access
 

@@ -175,19 +175,22 @@ struct UpdatesQuery {
     since: Option<String>,
     document: Option<String>,
     limit: Option<String>,
+    /// `oldest` (the default) or `newest`.
+    order: Option<String>,
 }
 
 #[derive(serde::Serialize)]
 struct Updates {
     items: Vec<docs::UpdateEntry>,
-    /// Pass as `after` to get what comes next. It is the last change returned,
+    /// Pass as `after` to get what comes next. It is the latest change returned,
     /// or, when there are none, the one asked from (or the latest change).
     bookmark: i64,
     /// True when the page was full, so there may be more.
     more: bool,
 }
 
-/// What changed in the domain, oldest first, since a bookmark or a date (F54).
+/// What changed in the domain since a bookmark or a date, oldest first (F54),
+/// or the latest changes, newest first (F100).
 /// Deletions are included as events, with their titles, but the trash itself,
 /// and anything permanently removed, stays out of a reader's reach.
 async fn updates(
@@ -199,7 +202,12 @@ async fn updates(
     let (_, docs) = open(&state, &caller, &domain, Action::ReadContent).await?;
     let after = cursor_number(query.after)?;
     let since = query.since.as_deref().map(index::clean_date).transpose()?;
-    if after.is_none() && since.is_none() {
+    let newest = match query.order.as_deref() {
+        None | Some("oldest") => false,
+        Some("newest") => true,
+        Some(_) => return Err(ApiError::BadRequest("order is `oldest` or `newest`".into())),
+    };
+    if !newest && after.is_none() && since.is_none() {
         return Err(ApiError::BadRequest(
             "give `after` (a bookmark from an earlier answer) or `since` (a day or UTC time)"
                 .into(),
@@ -213,9 +221,11 @@ async fn updates(
             since,
             document,
             limit,
+            newest,
         })
         .await?;
-    let bookmark = match items.last() {
+    let latest = if newest { items.first() } else { items.last() };
+    let bookmark = match latest {
         Some(last) => last.seq,
         None => match after {
             Some(after) => after,

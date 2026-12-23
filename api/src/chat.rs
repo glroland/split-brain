@@ -740,6 +740,7 @@ async fn get_changes(docs: &Docs, arguments: &Value) -> Result<Value, String> {
             since: Some(index::clean_date(&since).map_err(why)?),
             document,
             limit,
+            newest: false,
         })
         .await
         .map_err(why)?;

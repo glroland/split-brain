@@ -69,6 +69,49 @@ describe("Browse", () => {
   });
 });
 
+describe("Recent changes", () => {
+  const change = (seq: number, kind: string, doc: string, title: string, extra: object = {}) => ({
+    seq, at: "2026-12-22T10:00:00Z", actor: "user:1", via: null, document: doc, kind, title, reason: null, ...extra,
+  });
+
+  it("shows the latest changes on the top folder, one line for repeats, with no link to a deleted document", async () => {
+    const calls = stubApi([{ ...work, role: "read" }], (call) =>
+      call.path.endsWith("/updates")
+        ? {
+            items: [
+              change(5, "delete", other, "Old plan"),
+              change(4, "update", id, "Deploy notes", { actor: "agent:claude", reason: "added rollback" }),
+              change(3, "update", id, "Deploy notes", { actor: "agent:claude" }),
+              change(2, "post", "f", "chat.forum"),
+              change(1, "post", "f", "chat.forum"),
+            ],
+            bookmark: 5,
+            more: false,
+          }
+        : undefined,
+    );
+    render(<App auth={auth} />);
+    const panel = within(await screen.findByRole("region", { name: "Recent changes" }));
+    await panel.findByText("Old plan");
+    expect(panel.getAllByRole("listitem")).toHaveLength(3);
+    expect(panel.getByText(/added rollback/)).toBeTruthy();
+    expect(panel.getByText(/2 posts/)).toBeTruthy();
+    expect(panel.getByRole("link", { name: "Deploy notes" })).toBeTruthy();
+    expect(panel.queryByRole("link", { name: "Old plan" })).toBeNull();
+    const query = calls.find((call) => call.path.endsWith("/updates"))?.query;
+    expect(query?.get("order")).toBe("newest");
+    expect(query?.get("since")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("is not on a subfolder", async () => {
+    stubApi([work]);
+    history.replaceState(null, "", `/d/${work.id}/browse/projects`);
+    render(<App auth={auth} />);
+    await screen.findByText("This folder has no documents.");
+    expect(screen.queryByRole("region", { name: "Recent changes" })).toBeNull();
+  });
+});
+
 describe("DocumentView", () => {
   const docPath = `/domains/${work.id}/documents/${id}`;
   const handlers = (calls: { current: string[] }) => (call: { path: string; method: string; body: unknown; query: URLSearchParams }) => {
