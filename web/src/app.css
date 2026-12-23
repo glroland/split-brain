@@ -464,6 +464,19 @@ label input {
   color: var(--text);
 }
 
+/* A checkbox sits on its label's line, not above it like a field. */
+label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+label input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+
 /* --- Content ----------------------------------------------------------- */
 
 .crumbs,

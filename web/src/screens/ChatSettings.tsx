@@ -42,7 +42,7 @@ export function ChatSettings() {
       )}
       {data && (
         <label>
-          <input type="checkbox" checked={data.enabled} disabled={saving} onChange={(event) => void change(event.target.checked)} />{" "}
+          <input type="checkbox" checked={data.enabled} disabled={saving} onChange={(event) => void change(event.target.checked)} />
           Allow AI chat in {domain.name}
         </label>
       )}
