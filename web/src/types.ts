@@ -59,6 +59,22 @@ export interface DocumentFull {
   version: string;
 }
 
+/** One message of a forum. A deleted one has no author, time or real text unless a domain admin asked to see it. */
+export interface ForumMessage {
+  seq: number;
+  id: string;
+  parent: string | null;
+  /** Only on the first message of a thread. */
+  topic: string | null;
+  author: string | null;
+  via: string | null;
+  at: string | null;
+  text: string;
+  deleted: boolean;
+  deleted_by?: string;
+  deleted_at?: string;
+}
+
 /** A save: the document, and whether it was merged with newer changes. */
 export interface Saved extends DocumentFull {
   merged: boolean;

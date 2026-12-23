@@ -15,8 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use serde_yaml_ng::Mapping;
 
+mod forums;
 mod history;
 
+pub use forums::MessagePage;
 pub(crate) use history::scrub_file;
 pub use history::{
     ChangeEntry, ChangeFilter, Group, Revision, RevisionPage, TrashEntry, UpdateEntry, UpdateFilter,
@@ -87,6 +89,7 @@ pub struct DocumentView {
 
 impl DocumentView {
     fn new(path: &str, version: Oid, document: Document) -> Self {
+        let kind_is_forum = document.header.kind == "forum";
         let Header {
             id,
             kind,
@@ -118,7 +121,13 @@ impl DocumentView {
             updated_by,
             updated_via,
             fields: serde_json::to_value(&fields).unwrap_or_else(|_| json!({})),
-            body: document.body,
+            // A forum's text is its messages, which have their own routes: the
+            // words search holds are never sent, since they are not all of it.
+            body: if kind_is_forum {
+                String::new()
+            } else {
+                document.body
+            },
             file,
             version: version.to_string(),
         }
@@ -871,6 +880,11 @@ impl Docs {
             return Err(ApiError::BadRequest("only markdown has sections".into()));
         }
         let kind = current.header.kind.clone();
+        if kind == "forum" && edit.body.is_some() {
+            return Err(ApiError::BadRequest(
+                "a forum has no text to replace; post to it".into(),
+            ));
+        }
         let mut result = current.clone();
         if let Some(title) = edit.title {
             result.header.title = title;
@@ -970,6 +984,11 @@ impl Docs {
                     "markdown is saved as text, with a body".into(),
                 ));
             }
+            if kind == "forum" {
+                return Err(ApiError::BadRequest(
+                    "a forum's file is not replaced; post to it".into(),
+                ));
+            }
             Self::check_current(tag, version)?;
             let mut result = current.clone();
             result.body = checked_content(&kind, &bytes)?;
@@ -995,6 +1014,11 @@ impl Docs {
             let _guard = lock(&docs.write);
             let repo = docs.repo()?;
             let (path, version, document) = docs.load(&repo, &id)?;
+            if document.header.kind == "forum" {
+                return Err(ApiError::BadRequest(
+                    "a forum is read through its messages".into(),
+                ));
+            }
             let Some(file) = document.header.file else {
                 return Err(ApiError::BadRequest(
                     "markdown is read as text, from the document".into(),
@@ -1367,6 +1391,11 @@ pub(crate) fn read_document(
     if document.header.kind != "markdown" && document::is_text(&document.header.kind) {
         let text = repo::read(repo, path)?.map(|(_, text)| text);
         document.body = String::from_utf8_lossy(&text.unwrap_or_default()).into_owned();
+    } else if document.header.kind == "forum" {
+        // Kept for the index, so that moving or tagging a forum keeps its
+        // words; `DocumentView` never sends it.
+        let bytes = repo::read(repo, path)?.map(|(_, bytes)| bytes);
+        document.body = crate::forum::search_text(&bytes.unwrap_or_default());
     }
     Ok(Some((version, document)))
 }

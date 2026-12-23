@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { auth, stubApi, summary, work } from "./testing";
+
+beforeEach(() => history.replaceState(null, "", `/d/${work.id}/browse`));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const nav = async () => within(await screen.findByRole("navigation", { name: "Main" }));
+const asRead = { ...work, role: "read" };
+
+describe("the New button", () => {
+  it("still starts a markdown document when pressed on its own", async () => {
+    stubApi([work]);
+    render(<App auth={auth} />);
+    const link = await (await nav()).findByRole("link", { name: "New" });
+    expect(link.getAttribute("href")).toBe(`/d/${work.id}/new`);
+    fireEvent.click(link);
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/new`));
+  });
+
+  it("lists what else can be made when its arrow is pressed", async () => {
+    stubApi([work]);
+    render(<App auth={auth} />);
+    const caret = await (await nav()).findByRole("button", { name: "More ways to create" });
+    expect(caret.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(caret);
+    const menu = await screen.findByRole("menu", { name: "Create" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "New Markdown Document",
+      "New Forum",
+      "New Folder",
+      "Upload Files",
+    ]);
+    expect(caret.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("goes to the upload screen from the menu", async () => {
+    stubApi([work]);
+    render(<App auth={auth} />);
+    fireEvent.click(await (await nav()).findByRole("button", { name: "More ways to create" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("Upload Files"));
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/upload`));
+  });
+
+  it("makes a forum in a chosen folder and opens it", async () => {
+    const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const calls = stubApi([work], (call) =>
+      call.method === "POST" && call.path === `/domains/${work.id}/forums`
+        ? { ...summary(id, "team.forum", "team"), type: "forum" }
+        : undefined,
+    );
+    render(<App auth={auth} />);
+    fireEvent.click(await (await nav()).findByRole("button", { name: "More ways to create" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("New Forum"));
+
+    const dialog = await screen.findByRole("dialog", { name: "New forum" });
+    const create = within(dialog).getByText("Create") as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("Forum name"), { target: { value: "team" } });
+    expect(create.disabled).toBe(false);
+    fireEvent.click(create);
+    await waitFor(() => expect(location.pathname).toBe(`/d/${work.id}/doc/${id}`));
+    expect(calls.find((call) => call.method === "POST")!.body).toEqual({ path: "team.forum", title: "team" });
+  });
+
+  it("is not offered to someone who cannot write", async () => {
+    stubApi([asRead]);
+    render(<App auth={auth} />);
+    const main = await nav();
+    await main.findByRole("link", { name: "Browse" });
+    expect(main.queryByRole("button", { name: "More ways to create" })).toBeNull();
+    expect(main.queryByRole("link", { name: "New" })).toBeNull();
+  });
+});
+
+describe("type badges in the tree", () => {
+  it("mark each document with its type", async () => {
+    const markdown = summary("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "plan.md", "plan");
+    const chat = { ...summary("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "chat.forum", "chat"), type: "forum" };
+    const data = { ...summary("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "t.json", "data"), type: "json" };
+    stubApi([work], (call) =>
+      call.path.endsWith("/folders") ? { path: "", folders: [], documents: [markdown, chat, data] } : undefined,
+    );
+    render(<App auth={auth} />);
+    const tree = within(await screen.findByRole("tree"));
+    await tree.findByText("chat");
+    const badge = (name: string) => tree.getByText(name).closest("li")!.querySelector(".type-badge")!;
+    expect(badge("plan").textContent).toBe("MD");
+    expect(badge("chat").textContent).toBe("F");
+    expect(badge("chat").className).toContain("forum");
+    expect(badge("data").textContent).toBe("JSN");
+    // The badge is for the eye: the row's name is what a screen reader hears.
+    expect(badge("plan").getAttribute("aria-hidden")).toBe("true");
+  });
+});

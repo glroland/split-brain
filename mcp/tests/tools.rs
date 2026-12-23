@@ -7,9 +7,11 @@ use common::Stack;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 16] = [
+const TOOLS: [&str; 20] = [
     "browse",
     "create_document",
+    "create_forum",
+    "delete_message",
     "get_backlinks",
     "get_changes",
     "get_document",
@@ -18,6 +20,8 @@ const TOOLS: [&str; 16] = [
     "list_domains",
     "list_tags",
     "move_document",
+    "post_message",
+    "read_forum",
     "replace_file",
     "search",
     "trash_document",
@@ -75,6 +79,7 @@ async fn an_agent_has_exactly_these_tools_and_none_that_administer_or_remove() {
         "get_history",
         "list_domains",
         "list_tags",
+        "read_forum",
         "search",
     ];
     for tool in agent.tools().await {

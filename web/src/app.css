@@ -1609,3 +1609,175 @@ button.quick-folder:hover:not(:disabled) {
 .shell > .notice {
   margin: 0.5rem 1rem 0;
 }
+
+/* --- Type badges in the tree ------------------------------------------- */
+/* A solid box with white text; the colours are dark enough to read in both themes. */
+.type-badge {
+  flex: none;
+  min-width: 1.45rem;
+  margin-right: 0.35rem;
+  padding: 0.05rem 0.25rem;
+  border-radius: 3px;
+  background: #475569;
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.type-badge.writing {
+  background: #2563eb;
+}
+
+.type-badge.forum {
+  background: #0f766e;
+}
+
+.type-badge.data {
+  background: #b45309;
+}
+
+.type-badge.web {
+  background: #6d3fc4;
+}
+
+.type-badge.media {
+  background: #be185d;
+}
+
+/* --- The New button and its menu --------------------------------------- */
+
+.main-nav .split {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+}
+
+.main-nav .split a {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 0.55rem;
+}
+
+.main-nav .split .caret {
+  min-height: 0;
+  padding: 0.3rem 0.6rem 0.3rem 0.35rem;
+  border: 0;
+  border-radius: 0 999px 999px 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.main-nav .split:hover a,
+.main-nav .split .caret:hover,
+.main-nav .split .caret[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.main-nav .split.current a,
+.main-nav .split.current .caret {
+  background: var(--selected);
+  color: var(--accent-text);
+}
+
+/* --- Forums ------------------------------------------------------------ */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.forum .new-topic {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  max-width: 48rem;
+}
+
+.forum-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+}
+
+.forum-table th,
+.forum-table td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.forum-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.forum-table .topic {
+  width: 14rem;
+  font-weight: 600;
+}
+
+.forum-table .text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.forum-table .author,
+.forum-table .when {
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.forum-table .row-buttons {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.forum-table .deleted {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.forum-table s {
+  color: var(--text-muted);
+  text-decoration-thickness: 2px;
+}
+
+.forum .reply {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.forum .reply textarea {
+  flex: 1;
+}
+
+@media (max-width: 800px) {
+  .forum-table thead {
+    display: none;
+  }
+
+  .forum-table,
+  .forum-table tbody,
+  .forum-table tr,
+  .forum-table td {
+    display: block;
+  }
+
+  .forum-table .topic {
+    width: auto;
+  }
+}

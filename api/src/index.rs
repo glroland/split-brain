@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::{
     document::{self, Document},
     error::ApiError,
-    markdown, repo,
+    forum, markdown, repo,
 };
 
 pub fn migrations() -> Vec<&'static str> {
@@ -182,6 +182,10 @@ pub fn rebuild(conn: &mut Connection, repo: &Repository, head: &str) -> Result<(
                 if document.header.kind != "markdown" && document::is_text(&document.header.kind) {
                     let text = repo::read(repo, &path)?.map(|(_, bytes)| bytes);
                     document.body = String::from_utf8_lossy(&text.unwrap_or_default()).into_owned();
+                } else if document.header.kind == "forum" {
+                    // The words of the messages that are not deleted.
+                    let bytes = repo::read(repo, &path)?.map(|(_, bytes)| bytes);
+                    document.body = forum::search_text(&bytes.unwrap_or_default());
                 }
                 put(&tx, &path, version, &document)?
             }

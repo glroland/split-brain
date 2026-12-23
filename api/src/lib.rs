@@ -12,6 +12,7 @@ pub mod document;
 mod document_routes;
 mod drain;
 pub mod error;
+pub mod forum;
 mod history_routes;
 pub mod index;
 pub mod markdown;

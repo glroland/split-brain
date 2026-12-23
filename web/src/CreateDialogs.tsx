@@ -71,6 +71,62 @@ export function NewDocumentDialog({ folder, name: first = "", onClose }: { folde
   );
 }
 
+/** Start a forum in a folder you choose. Its file ends in .forum, and it opens when made. */
+export function NewForumDialog({ folder, onClose }: { folder: string; onClose: () => void }) {
+  const { api } = useSession();
+  const domain = useDomain();
+  const { changed, reveal } = useTree();
+  const [where, setWhere] = useState(folder);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<Error>();
+  const [busy, setBusy] = useState(false);
+
+  const wanted = name.trim().replace(/\.forum$/i, "");
+  const valid = wanted !== "" && wanted.length <= 150 && !wanted.startsWith(".") && !/[\\/:]/.test(wanted);
+  const path = join(where, `${wanted}.forum`);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { data } = await api.request<DocumentFull>("POST", `/domains/${domain.id}/forums`, { body: { path, title: wanted } });
+      changed();
+      reveal(where);
+      onClose();
+      navigate(`/d/${domain.id}/doc/${data.id}`);
+    } catch (failure) {
+      setError(toError(failure));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="New forum" onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="field-label">Folder</p>
+        <FolderPicker value={where} onChange={setWhere} />
+        <label>
+          Forum name
+          <input data-autofocus value={name} maxLength={150} onChange={(event) => setName(event.target.value)} required />
+        </label>
+        <p className="meta">
+          People and agents exchange short messages in a forum, rather than whole documents. It is made at <code>{valid ? path : "…"}</code>.
+        </p>
+        {error && <Problem error={error} />}
+        <p className="dialog-actions">
+          <button type="submit" disabled={busy || !valid}>
+            Create
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </p>
+      </form>
+    </Dialog>
+  );
+}
+
 /** Make a folder inside a folder you choose. It lasts while empty. */
 export function NewFolderDialog({ parent, onClose }: { parent: string; onClose: () => void }) {
   const { api } = useSession();

@@ -145,6 +145,11 @@ Everything stored is a document, and its type decides how it is shown, edited an
 | F34 | Templates per document type, such as meeting, decision or project | 2 |
 | F35 | Documents can be marked unreviewed, verified, stale or superseded, and agents see the status | 1a |
 | F85 | Organise documents in folders, including empty ones that you make and delete; no folder or file name can reach outside its domain | 1a |
+| F93 | A forum is a document type for short messages that people and agents exchange, instead of whole documents. It sits in the folder tree like any file and opens in the main view as a list of topic, message and author. A new thread has a topic; a message may name one parent message, so replies nest | 1b |
+| F94 | Deleting a forum message only flags it. Everyone, and every route including MCP and chat, sees just `<deleted>` in its place, with no text, author or topic. A domain admin using the web app still sees the message, struck through. A message is deleted by its author or by a domain admin | 1b |
+| F95 | MCP offers a forum's tools: create a forum, read its messages, post a message and delete one, under the same limits as other writes (F89) | 1b |
+| F96 | Each document in the folder tree carries a small type badge in a solid colour box: `MD` for markdown, `F` for a forum, and a short code for each other type | 1a |
+| F97 | The New button is a split button: pressed on its own it starts a markdown document as before, and its drop-down lists New Markdown Document, New Forum, New Folder and Upload Files | 1a |
 
 ### Finding and agent access
 

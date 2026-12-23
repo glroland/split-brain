@@ -257,8 +257,8 @@ pub fn check_path(path: &str) -> Result<(), ApiError> {
     if lower.ends_with(".meta.yaml") {
         return bad("uses a name reserved for companion files");
     }
-    if lower == ".md" {
-        return bad("needs a name before .md");
+    if lower == ".md" || lower == ".forum" {
+        return bad("needs a name before its extension");
     }
     Ok(())
 }
@@ -323,6 +323,7 @@ pub fn kind_of(path: &str) -> &'static str {
     match ext.as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "svg" => "image",
         "pdf" => "pdf",
+        "forum" => "forum",
         _ => "file",
     }
 }
@@ -344,6 +345,7 @@ pub fn media_type(kind: &str, path: &str) -> &'static str {
     }
     match (kind, ext.as_str()) {
         ("pdf", _) => "application/pdf",
+        ("forum", _) => "application/x-ndjson",
         ("image", "png") => "image/png",
         ("image", "jpg" | "jpeg") => "image/jpeg",
         ("image", "gif") => "image/gif",
@@ -554,6 +556,7 @@ mod tests {
             ("a.PNG", "image"),
             ("a.svg", "image"),
             ("a.pdf", "pdf"),
+            ("a.forum", "forum"),
             ("a.zip", "file"),
             ("noextension", "file"),
             ("v1.2/readme", "file"),
@@ -613,6 +616,7 @@ mod tests {
             "a.meta.yaml",
             "a.md.meta.yaml",
             ".md",
+            ".forum",
             "a/\u{0}.md",
             ".split-brain-tmp-1.md",
             "c:/a.md",

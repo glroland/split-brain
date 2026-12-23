@@ -72,9 +72,42 @@ export function kindOf(path: string): string {
       return "image";
     case "pdf":
       return "pdf";
+    case "forum":
+      return "forum";
     default:
       return "file";
   }
+}
+
+/** The short code and colour family of a type's badge in the folder tree. */
+const BADGES: Record<string, [code: string, family: string]> = {
+  markdown: ["MD", "writing"],
+  text: ["TXT", "writing"],
+  rst: ["RST", "writing"],
+  asciidoc: ["ADC", "writing"],
+  latex: ["TEX", "writing"],
+  forum: ["F", "forum"],
+  yaml: ["YML", "data"],
+  json: ["JSN", "data"],
+  jsonl: ["JSL", "data"],
+  csv: ["CSV", "data"],
+  tsv: ["TSV", "data"],
+  toml: ["TML", "data"],
+  config: ["CFG", "data"],
+  xml: ["XML", "data"],
+  calendar: ["ICS", "data"],
+  contact: ["VCF", "data"],
+  html: ["HTM", "web"],
+  css: ["CSS", "web"],
+  diff: ["DIF", "web"],
+  image: ["IMG", "media"],
+  pdf: ["PDF", "media"],
+  file: ["FIL", "other"],
+};
+
+export function typeBadge(kind: string): { code: string; family: string } {
+  const [code, family] = Object.hasOwn(BADGES, kind) ? BADGES[kind]! : [kind.slice(0, 3).toUpperCase() || "FIL", "other"];
+  return { code, family };
 }
 
 /** Types whose content is text, so they have an editor. */

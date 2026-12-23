@@ -117,18 +117,38 @@ pub enum Route<'a> {
     Tags {
         domain: &'a str,
     },
+    CreateForum {
+        domain: &'a str,
+    },
+    /// A forum's messages. A deleted one is only `<deleted>`: this server
+    /// never asks to see more.
+    ListMessages {
+        domain: &'a str,
+        id: &'a str,
+    },
+    PostMessage {
+        domain: &'a str,
+        id: &'a str,
+    },
+    DeleteMessage {
+        domain: &'a str,
+        id: &'a str,
+        message: &'a str,
+    },
 }
 
 impl Route<'_> {
     pub fn method(&self) -> Method {
         match self {
-            Self::CreateDocument { .. } | Self::MoveDocument { .. } | Self::UploadFile { .. } => {
-                Method::POST
-            }
+            Self::CreateDocument { .. }
+            | Self::MoveDocument { .. }
+            | Self::UploadFile { .. }
+            | Self::CreateForum { .. }
+            | Self::PostMessage { .. } => Method::POST,
             Self::ReplaceDocument { .. }
             | Self::ReplaceSection { .. }
             | Self::ReplaceContent { .. } => Method::PUT,
-            Self::TrashDocument { .. } => Method::DELETE,
+            Self::TrashDocument { .. } | Self::DeleteMessage { .. } => Method::DELETE,
             Self::ChangeTags { .. } => Method::PATCH,
             Self::Me
             | Self::Browse { .. }
@@ -141,7 +161,8 @@ impl Route<'_> {
             | Self::Backlinks { .. }
             | Self::Revisions { .. }
             | Self::Search { .. }
-            | Self::Tags { .. } => Method::GET,
+            | Self::Tags { .. }
+            | Self::ListMessages { .. } => Method::GET,
         }
     }
 
@@ -169,6 +190,11 @@ impl Route<'_> {
             Self::Updates { .. } => "/domains/{d}/updates",
             Self::Search { .. } => "/domains/{d}/search",
             Self::Tags { .. } => "/domains/{d}/tags",
+            Self::CreateForum { .. } => "/domains/{d}/forums",
+            Self::ListMessages { .. } | Self::PostMessage { .. } => {
+                "/domains/{d}/documents/{id}/messages"
+            }
+            Self::DeleteMessage { .. } => "/domains/{d}/documents/{id}/messages/{message}",
         }
     }
 
@@ -182,6 +208,24 @@ impl Route<'_> {
         }
         let (domain, id, section, tail): (&str, Option<&str>, Option<&str>, &[&str]) = match *self {
             Self::Me => return Ok(vec!["me".into()]),
+            Self::DeleteMessage {
+                domain,
+                id,
+                message,
+            } => {
+                return Ok(vec![
+                    "domains".into(),
+                    uuid("the domain", domain)?,
+                    "documents".into(),
+                    uuid("the forum", id)?,
+                    "messages".into(),
+                    uuid("the message", message)?,
+                ]);
+            }
+            Self::CreateForum { domain } => (domain, None, None, &["forums"]),
+            Self::ListMessages { domain, id } | Self::PostMessage { domain, id } => {
+                (domain, Some(id), None, &["documents", "messages"])
+            }
             Self::Browse { domain } => (domain, None, None, &["folders"]),
             Self::ListDocuments { domain } | Self::CreateDocument { domain } => {
                 (domain, None, None, &["documents"])
@@ -388,6 +432,14 @@ mod tests {
             Route::Updates { domain: D },
             Route::Search { domain: D },
             Route::Tags { domain: D },
+            Route::CreateForum { domain: D },
+            Route::ListMessages { domain: D, id: I },
+            Route::PostMessage { domain: D, id: I },
+            Route::DeleteMessage {
+                domain: D,
+                id: I,
+                message: "019f3a7c-0000-7000-8000-000000000003",
+            },
         ];
         let listed: Vec<String> = routes
             .iter()
@@ -416,6 +468,10 @@ mod tests {
                 "GET /domains/{d}/updates",
                 "GET /domains/{d}/search",
                 "GET /domains/{d}/tags",
+                "POST /domains/{d}/forums",
+                "GET /domains/{d}/documents/{id}/messages",
+                "POST /domains/{d}/documents/{id}/messages",
+                "DELETE /domains/{d}/documents/{id}/messages/{message}",
             ]
         );
         // And each one builds the path its pattern says.
@@ -425,6 +481,7 @@ mod tests {
                 .pattern()
                 .replace("{d}", D)
                 .replace("{id}", I)
+                .replace("{message}", "019f3a7c-0000-7000-8000-000000000003")
                 .replace("{section}", "A/B");
             assert_eq!(path, shaped);
         }

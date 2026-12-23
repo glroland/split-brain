@@ -4,6 +4,8 @@ import { DomainContext, ImagesContext, TreeContext, useDomain, useSession } from
 import { createImageLoader } from "./images";
 import { Link } from "./Link";
 import { Logo } from "./Logo";
+import { NewForumDialog, NewFolderDialog } from "./CreateDialogs";
+import { NewMenu, type NewChoice } from "./NewMenu";
 import { match, navigate, useLocation } from "./router";
 import { Browse } from "./screens/Browse";
 import { ChatWidget } from "./screens/ChatWidget";
@@ -32,6 +34,7 @@ export function Shell() {
   const { me, signOut } = useSession();
   const { path } = useLocation();
   const [theme, setTheme] = useState<Theme>(getTheme);
+  const [creating, setCreating] = useState<NewChoice | null>(null);
   const [collapsed, setCollapsed] = useState(() => stored("split-brain-sidebar") === "closed");
   const toggleSidebar = () => {
     setCollapsed(!collapsed);
@@ -95,7 +98,7 @@ export function Shell() {
         <nav aria-label="Main" className="main-nav">
           {shown && (
             <>
-              {canWrite(shown) && <Link to={`${base}/new`} className={here("new")}>New</Link>}
+              {canWrite(shown) && <NewMenu base={base} current={here("new") === "current"} onChoose={setCreating} />}
               {canWrite(shown) && <Link to={`${base}/upload`} className={here("upload")}>Upload</Link>}
               <Link to={`${base}/browse`} className={here("browse")}>Browse</Link>
               <Link to={`${base}/search`} className={here("search")}>Search</Link>
@@ -145,7 +148,7 @@ export function Shell() {
       ) : domain ? (
         <DomainContext.Provider value={domain}>
           <Images domain={domain.id}>
-            <Workspace path={path} collapsed={collapsed} />
+            <Workspace path={path} collapsed={collapsed} creating={creating} onCreated={() => setCreating(null)} />
           </Images>
         </DomainContext.Provider>
       ) : (
@@ -178,7 +181,18 @@ function store(key: string, value: string): void {
 }
 
 /** An open domain: the folder tree beside the screen. */
-function Workspace({ path, collapsed }: { path: string; collapsed: boolean }) {
+function Workspace({
+  path,
+  collapsed,
+  creating,
+  onCreated,
+}: {
+  path: string;
+  collapsed: boolean;
+  /** A dialog the header's New menu asked for. */
+  creating: NewChoice | null;
+  onCreated: () => void;
+}) {
   const domain = useDomain();
   const [stamp, setStamp] = useState(0);
   const [revealed, setRevealed] = useState<{ folder: string; n: number } | null>(null);
@@ -207,6 +221,8 @@ function Workspace({ path, collapsed }: { path: string; collapsed: boolean }) {
           <Screen path={path} />
         </main>
         <ChatWidget key={domain.id} documentId={openDocument(path)} />
+        {creating === "forum" && <NewForumDialog folder={revealed?.folder ?? folder ?? ""} onClose={onCreated} />}
+        {creating === "folder" && <NewFolderDialog parent={revealed?.folder ?? folder ?? ""} onClose={onCreated} />}
       </div>
     </TreeContext.Provider>
   );

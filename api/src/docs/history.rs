@@ -283,6 +283,13 @@ impl Docs {
     ) -> Result<RevisionPage, ApiError> {
         let _guard = lock(&self.write);
         let repo = self.repo()?;
+        if let Some(path) = Self::live_path(&self.standing(id)?)
+            && read_document(&repo, &path)?.is_some_and(|(_, found)| found.header.kind == "forum")
+        {
+            return Err(ApiError::BadRequest(
+                "a forum has no history screen: its messages are in the forum".into(),
+            ));
+        }
         let start = Self::live_path(&self.standing(id)?).map(|path| document::header_path(&path));
         let (groups, next) = revisions::groups(&mut Walker::new(&repo, id, start), cursor, limit)?;
         let items = groups
@@ -365,6 +372,11 @@ impl Docs {
                     return Err(not_a_version());
                 }
                 let (current, existing) = read_document(&repo, &path)?.ok_or(ApiError::NotFound)?;
+                if existing.header.kind == "forum" {
+                    return Err(ApiError::BadRequest(
+                        "an old version of a forum is not restored: it would bring back deleted messages".into(),
+                    ));
+                }
                 if current == version {
                     // Nothing to do: no commit.
                     return Ok((DocumentView::new(&path, current, existing), false));
@@ -420,6 +432,8 @@ impl Docs {
                 .ok_or(ApiError::Internal)?;
             if document::is_text(&document.header.kind) {
                 document.body = String::from_utf8_lossy(&held).into_owned();
+            } else if document.header.kind == "forum" {
+                document.body = crate::forum::search_text(&held);
             }
             bytes = Some(held);
         }

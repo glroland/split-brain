@@ -5,6 +5,7 @@ import { NewFolderDialog } from "./CreateDialogs";
 import { MoveDialog, PropertiesDialog, TrashDocumentDialog, TrashFolderDialog } from "./TreeDialogs";
 import { useDomain, useSession, useTree } from "./context";
 import { Problem } from "./Link";
+import { TypeBadge } from "./TypeBadge";
 import { encodePath, newDocument, uploadPage } from "./links";
 import { defaultTitle, folderOf, isTextKind, join } from "./names";
 import { match, navigate, useLocation } from "./router";
@@ -195,7 +196,7 @@ export function Tree() {
       return tidy([
         { label: "View", onSelect: () => navigate(`${base}/doc/${doc.id}`) },
         writable && isTextKind(doc.type) && { label: "Edit", onSelect: () => navigate(`${base}/edit/${doc.id}`) },
-        { label: "History", onSelect: () => navigate(`${base}/history/${doc.id}`) },
+        doc.type !== "forum" && { label: "History", onSelect: () => navigate(`${base}/history/${doc.id}`) },
         null,
         writable && { label: "Rename", onSelect: () => setRenaming(doc.id) },
         writable && { label: "Move…", onSelect: () => setDialog({ kind: "move", doc }) },
@@ -363,6 +364,7 @@ export function Tree() {
       >
         <div className={`row${activeDoc === doc.id ? " current" : ""}${dropOn === folderOf(doc.path) ? " drop" : ""}`} {...target(folderOf(doc.path))} {...menuProps({ doc }, key)}>
           <span className="twist" aria-hidden="true" />
+          <TypeBadge kind={doc.type} />
           {renaming === doc.id ? (
             <RenameBox
               doc={doc}

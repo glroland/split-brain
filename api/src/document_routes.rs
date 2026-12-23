@@ -16,8 +16,9 @@ use crate::{
     docs::{self, Actor, NewDocument, Replace, Saved},
     document,
     error::ApiError,
+    forum::NewMessage,
     index::{self, Summary},
-    policy::Action,
+    policy::{Action, Grant, Role},
     routes::{Body, Params, Shared, require},
     secrets,
     store::Domain,
@@ -62,6 +63,15 @@ pub fn router() -> Router<Shared> {
             get(backlinks),
         )
         .route("/api/v1/domains/{d}/documents/{id}/outline", get(outline))
+        .route("/api/v1/domains/{d}/forums", post(create_forum))
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/messages",
+            get(list_messages).post(post_message),
+        )
+        .route(
+            "/api/v1/domains/{d}/documents/{id}/messages/{mid}",
+            axum::routing::delete(delete_message),
+        )
         .route("/api/v1/domains/{d}/search", get(search))
         .route("/api/v1/domains/{d}/tags", get(list_tags))
         .route(
@@ -137,6 +147,17 @@ pub(crate) async fn open(
     domain: &str,
     action: Action,
 ) -> Result<(Domain, docs::Docs), ApiError> {
+    let (domain, docs, _) = open_with_grant(state, caller, domain, action).await?;
+    Ok((domain, docs))
+}
+
+/// As `open`, and also says what the caller holds in the domain.
+pub(crate) async fn open_with_grant(
+    state: &Shared,
+    caller: &Caller,
+    domain: &str,
+    action: Action,
+) -> Result<(Domain, docs::Docs, Grant), ApiError> {
     let (domain, grant) = state.access(caller, domain).await?;
     require(grant, action)?;
     let changes_content = matches!(
@@ -147,7 +168,7 @@ pub(crate) async fn open(
         return Err(ApiError::Conflict("the domain is archived".into()));
     }
     let docs = state.domain_docs(&domain.id)?;
-    Ok((domain, docs))
+    Ok((domain, docs, grant))
 }
 
 pub(crate) fn reason(reason: Option<&str>) -> Result<Option<String>, ApiError> {
@@ -178,6 +199,7 @@ async fn create_document(
 ) -> Result<Response, ApiError> {
     let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
     document::check_path(&body.path)?;
+    refuse_forum_path(&body.path)?;
     guard_secrets(&headers, "", &body.body)?;
     let new = NewDocument {
         path: body.path,
@@ -204,6 +226,142 @@ async fn create_document(
         reason: reason(body.reason.as_deref())?,
     };
     created(&domain, docs.create(actor(&caller), new).await?)
+}
+
+/// A forum is made by its own route, so that no file of that type is ever
+/// made from bytes or text the messages' rules have not seen.
+fn refuse_forum_path(path: &str) -> Result<(), ApiError> {
+    if document::kind_of(path) == "forum" {
+        return Err(ApiError::BadRequest(
+            "a forum is created with POST /forums".into(),
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewForumBody {
+    path: String,
+    title: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    reason: Option<String>,
+}
+
+async fn create_forum(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(domain): Path<String>,
+    Body(body): Body<NewForumBody>,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    document::check_path(&body.path)?;
+    if document::kind_of(&body.path) != "forum" {
+        return Err(ApiError::BadRequest(
+            "a forum's file name ends in .forum".into(),
+        ));
+    }
+    let saved = docs
+        .create_forum(
+            actor(&caller),
+            body.path,
+            document::clean_title(&body.title)?,
+            document::clean_tags(&body.tags)?,
+            reason(body.reason.as_deref())?,
+        )
+        .await?;
+    created(&domain, saved)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MessagesQuery {
+    after: Option<String>,
+    limit: Option<String>,
+    include_deleted: Option<bool>,
+}
+
+/// A forum's messages. A deleted one is `<deleted>`, whoever asks, unless the
+/// caller is a domain admin in the web app and asks to see it. Anyone else who
+/// asks for more gets the same answer as if they had not, so the answer says
+/// nothing about their role.
+async fn list_messages(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+    Params(query): Params<MessagesQuery>,
+) -> Result<Json<docs::MessagePage>, ApiError> {
+    let (_, docs, grant) = open_with_grant(&state, &caller, &domain, Action::ReadContent).await?;
+    let after = match query.after.as_deref() {
+        None => 0,
+        Some(after) => after
+            .parse()
+            .map_err(|_| ApiError::BadRequest("that is not a cursor".into()))?,
+    };
+    let limit = match query.limit.as_deref() {
+        None => 100,
+        Some(limit) => page_size(limit)?,
+    };
+    let reveal = query.include_deleted == Some(true)
+        && grant.role == Some(Role::Admin)
+        && caller.via == Via::Web;
+    Ok(Json(
+        docs.messages(document_id(&id)?, after, limit, reveal)
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PostBody {
+    topic: Option<String>,
+    parent: Option<String>,
+    text: String,
+}
+
+async fn post_message(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id)): Path<(String, String)>,
+    headers: HeaderMap,
+    Body(body): Body<PostBody>,
+) -> Result<Response, ApiError> {
+    let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
+    guard_secrets(&headers, "", &body.text)?;
+    // A parent that is not an ID is a message that is not there.
+    let parent = body
+        .parent
+        .as_deref()
+        .map(document_id)
+        .transpose()
+        .map_err(|_| {
+            ApiError::BadRequest("the message you reply to is not in this forum".into())
+        })?;
+    let posted = docs
+        .post_message(
+            actor(&caller),
+            document_id(&id)?,
+            NewMessage {
+                topic: body.topic,
+                parent,
+                text: body.text,
+            },
+        )
+        .await?;
+    Ok((StatusCode::CREATED, Json(posted)).into_response())
+}
+
+async fn delete_message(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((domain, id, mid)): Path<(String, String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let (_, docs, grant) = open_with_grant(&state, &caller, &domain, Action::WriteContent).await?;
+    let admin = grant.role == Some(Role::Admin);
+    docs.delete_message(actor(&caller), document_id(&id)?, document_id(&mid)?, admin)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn created(domain: &str, saved: Saved) -> Result<Response, ApiError> {
@@ -238,6 +396,7 @@ async fn upload_file(
 ) -> Result<Response, ApiError> {
     let (_, docs) = open(&state, &caller, &domain, Action::WriteContent).await?;
     document::check_path(&query.path)?;
+    refuse_forum_path(&query.path)?;
     if document::is_text(document::kind_of(&query.path))
         && let Ok(text) = std::str::from_utf8(&bytes)
     {

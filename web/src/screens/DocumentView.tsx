@@ -8,6 +8,7 @@ import { Link, Problem } from "../Link";
 import { encodePath } from "../links";
 import { FileBody, ReplaceFile, TextBody } from "../FileView";
 import { MarkdownView } from "../MarkdownView";
+import { ForumBody } from "./Forum";
 import { folderOf, isTextKind } from "../names";
 import { useOpenPath } from "../openPath";
 import { navigate } from "../router";
@@ -66,18 +67,20 @@ export function DocumentView({ id }: { id: string }) {
       <Tags doc={doc} docUrl={docUrl} onChange={setData} />
       <p className="actions">
         {canWrite(domain) && isTextKind(doc.type) && <Link to={`${base}/edit/${doc.id}`}>Edit</Link>}
-        <Link to={`${base}/history/${doc.id}`}>History</Link>
+        {doc.type !== "forum" && <Link to={`${base}/history/${doc.id}`}>History</Link>}
       </p>
       {notice && <p role="status">{notice}</p>}
       {problem && <Problem error={problem} />}
       {doc.type === "markdown" ? (
         <MarkdownView source={doc.body} from={doc.path} onOpen={open} />
+      ) : doc.type === "forum" ? (
+        <ForumBody doc={doc} docUrl={docUrl} />
       ) : isTextKind(doc.type) ? (
         <TextBody doc={doc} />
       ) : (
         <FileBody doc={doc} docUrl={docUrl} />
       )}
-      {canWrite(domain) && doc.type !== "markdown" && !isTextKind(doc.type) && (
+      {canWrite(domain) && doc.type !== "markdown" && doc.type !== "forum" && !isTextKind(doc.type) && (
         <ReplaceFile doc={doc} docUrl={docUrl} onSaved={setData} />
       )}
       {doc.type === "markdown" && (
