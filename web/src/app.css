@@ -1201,7 +1201,7 @@ button.tag {
   flex: 1;
 }
 
-/* The top folder's page fills the height, so Recent changes sits at its bottom right. */
+/* The top folder's page fills the height, so Recent changes sits at its bottom. */
 .workspace > main:has(> .home) {
   align-self: stretch;
   display: flex;
@@ -1216,15 +1216,6 @@ button.tag {
 
 .recent {
   margin-top: auto;
-  align-self: flex-end;
-  width: min(34rem, 100%);
-}
-
-@media (max-width: 799px) {
-  .recent {
-    align-self: stretch;
-    width: auto;
-  }
 }
 
 /* Dialogs, the right-click menu and the folder picker. */
