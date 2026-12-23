@@ -1218,6 +1218,10 @@ button.tag {
   margin-top: auto;
 }
 
+.recent li > :first-child {
+  font-weight: 700;
+}
+
 /* Dialogs, the right-click menu and the folder picker. */
 .backdrop {
   position: fixed;
