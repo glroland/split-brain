@@ -35,11 +35,11 @@ describe("domain admin", () => {
     fireEvent.change(screen.getByLabelText("Role of ann@example.com"), { target: { value: "admin" } });
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ email: "ann@example.com", role: "admin" }));
 
-    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: " Cy@Example.com " } });
+    fireEvent.change(screen.getByLabelText("Who"), { target: { value: " Cy@Example.com " } });
     fireEvent.click(screen.getByText("Add"));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")[1]?.body).toEqual({ email: "Cy@Example.com", role: "read" }));
 
-    fireEvent.click(screen.getAllByText("Remove")[2]!);
+    fireEvent.click(screen.getByRole("button", { name: "Remove agent:bot" }));
     fireEvent.click(screen.getByText("Confirm remove"));
     await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.query.get("agent")).toBe("bot"));
   });
@@ -50,16 +50,15 @@ describe("domain admin", () => {
     await screen.findByText("agent:bot");
     const botRole = screen.getByLabelText("Role of agent:bot");
     expect(within(botRole).queryByText("Domain admin")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Who"), { target: { value: "agent" } });
-    expect(within(screen.getByLabelText("Role")).queryByText("Domain admin")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Who"), { target: { value: "helper" } });
+    expect(within(screen.getByLabelText("Can")).queryByText("Domain admin")).toBeNull();
   });
 
   it("shows the API's reason when a role change is refused", async () => {
     stubApi([admin], (call) => (call.path === membersUrl && call.method === "GET" ? members : undefined), (call) => (call.method === "PUT" ? new Response(JSON.stringify({ title: "Bad Request", status: 400, detail: "that agent is not registered" }), { status: 400 }) : undefined));
     render(<App auth={auth} />);
     await screen.findByText("agent:bot");
-    fireEvent.change(screen.getByLabelText("Who"), { target: { value: "agent" } });
-    fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "ghost" } });
+    fireEvent.change(screen.getByLabelText("Who"), { target: { value: "ghost" } });
     fireEvent.click(screen.getByText("Add"));
     expect((await screen.findByRole("alert")).textContent).toContain("not registered");
   });

@@ -4,7 +4,7 @@ import { useDomain, useImages, useSession, useTree } from "../context";
 import { Editor, type EditorHandle } from "../Editor";
 import { FolderPicker } from "../FolderPicker";
 import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
-import { CodeBar, FormatBar } from "../FormatBar";
+import { CodeBar } from "../FormatBar";
 import { addImages, loaderFor } from "../images";
 import { Problem } from "../Link";
 import { defaultTitle, isTableKind, isTextKind, join, kindOf, languageFor } from "../names";
@@ -228,9 +228,6 @@ export function Quick() {
         </p>
       )}
       {error && <Problem error={error} />}
-      {isMarkdown && (
-        <FormatBar onImages={(files) => editor.current?.insertImages(files)} />
-      )}
       <CodeBar kind={kind} editor={editor} />
       {isTableKind(kind) && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
       {isTable ? (

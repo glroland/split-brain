@@ -83,6 +83,7 @@ describe("a forum", () => {
     render(<App auth={auth} />);
     await screen.findByText("Theirs");
 
+    fireEvent.click(screen.getByRole("button", { name: "New topic" }));
     const form = screen.getByRole("form", { name: "New topic" });
     fireEvent.change(within(form).getByLabelText("Topic"), { target: { value: "Lunch" } });
     fireEvent.change(within(form).getByLabelText("Message"), { target: { value: "Pizza?" } });
@@ -110,7 +111,7 @@ describe("a forum", () => {
     open({ ...work, role: "read" }, [m(1, null, "Release plan", "What ships first?")]);
     render(<App auth={auth} />);
     await screen.findByText("What ships first?");
-    expect(screen.queryByRole("form", { name: "New topic" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New topic" })).toBeNull();
     expect(screen.queryByText("Reply")).toBeNull();
     expect(screen.queryAllByRole("button", { name: /^Delete message/ })).toHaveLength(0);
   });

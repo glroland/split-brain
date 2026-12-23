@@ -26,6 +26,8 @@ export interface VisualHooks {
   loadImage(target: string): Promise<string | null>;
   /** Takes pasted or dropped images; false when images cannot be added here. */
   takeImages(files: File[]): boolean;
+  /** Asks for image files to add, for the toolbar's button. */
+  chooseImages(): void;
   openDocument(path: string): void;
 }
 
@@ -65,6 +67,9 @@ export function followLink(href: string, hooks: Pick<VisualHooks, "from" | "open
   else if (/^(https?|mailto):/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
 }
 
+const imageIcon =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4.86 8.86-3 3.87L9 13.14 6 17h12l-3.86-5.14z"/></svg>';
+
 export async function createVisual(root: HTMLElement, markdown: string, hooks: VisualHooks) {
   const builder = new CrepeBuilder({ root, defaultValue: markdown });
   builder
@@ -73,7 +78,16 @@ export async function createVisual(root: HTMLElement, markdown: string, hooks: V
     .addFeature(linkTooltip)
     .addFeature(blockEdit)
     .addFeature(toolbar)
-    .addFeature(topBar)
+    .addFeature(topBar, {
+      buildTopBar: (groups) => {
+        groups.getGroup("insert").addItem("add-image", {
+          icon: imageIcon,
+          label: "Add image",
+          active: () => false,
+          onRun: () => hooks.chooseImages(),
+        });
+      },
+    })
     .addFeature(placeholder, { text: "Type, or / for a list of blocks", mode: "block" })
     .addFeature(table);
 

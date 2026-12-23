@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, loadPage } from "../api";
 import { useDomain, useSession } from "../context";
 import { DiffView } from "../DiffView";
@@ -40,6 +40,12 @@ export function History({ id }: { id: string }) {
   const groups = [...(first.data?.items ?? []), ...(more?.groups ?? [])];
   const next = more ? more.next : first.data?.next;
 
+  // A forum keeps no history screen (the API refuses it): show the forum itself.
+  const forum = current.data?.type === "forum";
+  useEffect(() => {
+    if (forum) navigate(`${base}/doc/${id}`, true);
+  }, [forum, base, id]);
+
   async function older() {
     setProblem(undefined);
     try {
@@ -50,6 +56,10 @@ export function History({ id }: { id: string }) {
     }
   }
 
+  if (forum) return <p role="status">Opening the forum…</p>;
+  if (current.data === null && first.error instanceof ApiError && first.error.status === 400) {
+    return <p>This forum is deleted. <Link to={`${base}/trash`}>Look in the trash</Link>.</p>;
+  }
   if (first.error) return <Problem error={first.error} />;
   if (current.error) return <Problem error={current.error} />;
   if (!first.data || current.data === undefined) return <p role="status">Loading…</p>;

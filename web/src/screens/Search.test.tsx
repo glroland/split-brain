@@ -35,7 +35,8 @@ describe("Search", () => {
       }
     });
     render(<App auth={auth} />);
-    await screen.findByText("Nothing matches.");
+    await screen.findByText(/then search/);
+    expect(calls.some((call) => call.path.endsWith("/search"))).toBe(false);
     fireEvent.change(screen.getByLabelText("Words"), { target: { value: "storage" } });
     fireEvent.click(screen.getByText("Search", { selector: "button" }));
     expect(await screen.findByText("Storage decision")).toBeTruthy();
@@ -50,10 +51,9 @@ describe("Search", () => {
       if (call.path.endsWith("/search")) return { items: [] };
     });
     render(<App auth={auth} />);
-    fireEvent.click(await screen.findByText("Tags in this domain"));
-    fireEvent.click(await screen.findByText("architecture (3)"));
+    fireEvent.click(await screen.findByRole("button", { name: "architecture 3" }));
     await waitFor(() => expect(location.search).toBe("?tag=architecture"));
-    fireEvent.click(await screen.findByText("house (1)"));
+    fireEvent.click(await screen.findByRole("button", { name: "house 1" }));
     await waitFor(() => expect(location.search).toBe("?tag=architecture&tag=house"));
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "verified" } });
     fireEvent.change(screen.getByLabelText("Tags match"), { target: { value: "any" } });
@@ -80,6 +80,7 @@ describe("Search", () => {
         return call.query.get("cursor") ? { items: [hit("b", "Second")] } : { items: [hit("a", "First")], next: "50" };
       }
     });
+    history.replaceState(null, "", `/d/${work.id}/search?q=x`);
     render(<App auth={auth} />);
     await screen.findByText("First");
     fireEvent.click(screen.getByText("More results"));
@@ -96,6 +97,7 @@ describe("Search", () => {
         ? new Response(JSON.stringify({ title: "Conflict", status: 409, detail: "an archived domain is left out of search" }), { status: 409 })
         : { items: [] },
     );
+    history.replaceState(null, "", `/d/${work.id}/search?q=x`);
     render(<App auth={auth} />);
     expect((await screen.findByRole("alert")).textContent).toContain("archived domain is left out of search");
   });

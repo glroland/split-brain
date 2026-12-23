@@ -37,7 +37,7 @@ describe("resetting a sign-in", () => {
       call.method === "DELETE" ? noContent() : call.path === "/domains" ? [work] : call.path.endsWith("/members") ? members : undefined,
     );
     render(<App auth={auth} />);
-    fireEvent.click(await screen.findByText("Reset sign-in"));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset sign-in" }));
     fireEvent.click(screen.getByText("Confirm reset"));
     await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/users/sign-ins"));
   });

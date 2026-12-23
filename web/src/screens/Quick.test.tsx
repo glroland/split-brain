@@ -132,7 +132,8 @@ describe("the header", () => {
     const name = (await screen.findByLabelText("Document name")) as HTMLInputElement;
     const type = screen.getByLabelText("Type") as HTMLSelectElement;
     expect(type.value).toBe("markdown");
-    expect(screen.queryByLabelText("Formatting")).not.toBeNull();
+    // The visual view has its own toolbar, images included.
+    expect(screen.queryByLabelText("Formatting")).toBeNull();
     expect(screen.getByLabelText("Document text").getAttribute("data-language")).toBe("markdown");
     // The default name keeps its place as the one to accept or replace.
     fireEvent.change(type, { target: { value: "yaml" } });

@@ -64,6 +64,8 @@ describe("Edit", () => {
     });
     render(<App auth={auth} />);
     await screen.findByLabelText("Document text");
+    // The visual view's image button is in the editor's own toolbar; the raw view's is here.
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
     const pick = screen.getByLabelText("Choose images");
     fireEvent.change(pick, { target: { files: [new File([new Uint8Array([1, 2])], "Floor plan.png", { type: "image/png" })] } });
     await waitFor(() => expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toContain("![Floor plan](Floor%20plan.png)"));

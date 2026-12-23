@@ -4,6 +4,7 @@ import { useDomain, useSession } from "../context";
 import { threadRows } from "../forum";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
+import { Icon } from "../Icon";
 import { Problem } from "../Link";
 import { useLocation } from "../router";
 import { canWrite, type DocumentFull, type ForumMessage, isDomainAdmin } from "../types";
@@ -40,6 +41,7 @@ export function ForumBody({ doc, docUrl }: { doc: DocumentFull; docUrl: string }
   const [replying, setReplying] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error>();
+  const [starting, setStarting] = useState(false);
   // A search result links to the message that matched, which is brought into view.
   const target = useLocation().search.get("message");
   const loaded = data !== undefined;
@@ -74,11 +76,26 @@ export function ForumBody({ doc, docUrl }: { doc: DocumentFull; docUrl: string }
   const rows = threadRows(data ?? []);
   return (
     <section aria-label={`Forum ${doc.title}`} className="forum">
-      {writable && <NewTopic onPost={(topic, text) => post({ topic, text })} />}
+      {writable && !starting && (
+        <button type="button" className="primary" onClick={() => setStarting(true)}>
+          <Icon name="plus" />
+          New topic
+        </button>
+      )}
+      {writable && starting && (
+        <NewTopic
+          onPost={async (topic, text) => {
+            const done = await post({ topic, text });
+            if (done) setStarting(false);
+            return done;
+          }}
+          onCancel={() => setStarting(false)}
+        />
+      )}
       {failure && <Problem error={failure} />}
       {error && <Problem error={error} />}
       {!data && !error && <p role="status">Loading…</p>}
-      {data && rows.length === 0 && <p className="meta">No messages yet.{writable && " Start a topic above."}</p>}
+      {data && rows.length === 0 && <p className="meta">No messages yet.{writable && " Start a topic with the button above."}</p>}
       {rows.length > 0 && (
         <table className="forum-table">
           <thead>
@@ -125,7 +142,8 @@ export function ForumBody({ doc, docUrl }: { doc: DocumentFull; docUrl: string }
                     <td className="when">{message.at ? when(message.at) : ""}</td>
                     <td className="row-buttons">
                       {writable && !gone && (
-                        <button type="button" onClick={() => setReplying(replying === message.id ? null : message.id)}>
+                        <button type="button" className="ghost" onClick={() => setReplying(replying === message.id ? null : message.id)}>
+                          <Icon name="reply" />
                           Reply
                         </button>
                       )}
@@ -140,8 +158,14 @@ export function ForumBody({ doc, docUrl }: { doc: DocumentFull; docUrl: string }
                             </button>
                           </>
                         ) : (
-                          <button type="button" aria-label={`Delete message ${message.seq}`} onClick={() => setDeleting(message.id)}>
-                            Delete
+                          <button
+                            type="button"
+                            className="ghost danger-hover"
+                            aria-label={`Delete message ${message.seq}`}
+                            title="Delete"
+                            onClick={() => setDeleting(message.id)}
+                          >
+                            <Icon name="trash" />
                           </button>
                         ))}
                     </td>
@@ -163,7 +187,13 @@ export function ForumBody({ doc, docUrl }: { doc: DocumentFull; docUrl: string }
   );
 }
 
-function NewTopic({ onPost }: { onPost: (topic: string, text: string) => Promise<boolean> }) {
+function NewTopic({
+  onPost,
+  onCancel,
+}: {
+  onPost: (topic: string, text: string) => Promise<boolean>;
+  onCancel: () => void;
+}) {
   const [topic, setTopic] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -171,18 +201,15 @@ function NewTopic({ onPost }: { onPost: (topic: string, text: string) => Promise
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    if (await onPost(topic.trim(), text.trim())) {
-      setTopic("");
-      setText("");
-    }
-    setBusy(false);
+    // A posted topic closes the form; a refused one keeps what was typed.
+    if (!(await onPost(topic.trim(), text.trim()))) setBusy(false);
   }
 
   return (
     <form className="new-topic" onSubmit={submit} aria-label="New topic">
       <label>
         Topic
-        <input value={topic} maxLength={200} onChange={(event) => setTopic(event.target.value)} required />
+        <input autoFocus value={topic} maxLength={200} onChange={(event) => setTopic(event.target.value)} required />
       </label>
       <label>
         Message
@@ -190,6 +217,9 @@ function NewTopic({ onPost }: { onPost: (topic: string, text: string) => Promise
       </label>
       <button type="submit" disabled={busy || !topic.trim() || !text.trim()}>
         Post topic
+      </button>
+      <button type="button" onClick={onCancel}>
+        Cancel
       </button>
     </form>
   );

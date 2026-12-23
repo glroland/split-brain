@@ -4,6 +4,7 @@ import { moveDocument } from "../documentActions";
 import { useDomain, useSession, useTree } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
+import { Icon } from "../Icon";
 import { Link, Problem } from "../Link";
 import { encodePath } from "../links";
 import { FileBody, ReplaceFile, TextBody } from "../FileView";
@@ -57,18 +58,33 @@ export function DocumentView({ id }: { id: string }) {
       <nav className="crumbs">
         <Link to={`${base}/browse/${encodePath(folder)}`}>← {folder || domain.name}</Link>
       </nav>
-      <h1>{doc.title}</h1>
-      <p className="meta">
-        {doc.path} · updated {when(doc.updated)} by {actorLabel(doc.updated_by, me)}
-        {doc.updated_via && ` via ${doc.updated_via}`} · created by {actorLabel(doc.created_by, me)}
-        {doc.status && <span className={`badge ${doc.status}`}>{doc.status}</span>}
-        {doc.source && <span className="badge">source: {doc.source}</span>}
-      </p>
-      <Tags doc={doc} docUrl={docUrl} onChange={setData} />
-      <p className="actions">
-        {canWrite(domain) && isTextKind(doc.type) && <Link to={`${base}/edit/${doc.id}`}>Edit</Link>}
-        {doc.type !== "forum" && <Link to={`${base}/history/${doc.id}`}>History</Link>}
-      </p>
+      <div className="doc-head">
+        <h1>{doc.title}</h1>
+        <div className="actions">
+          {canWrite(domain) && isTextKind(doc.type) && (
+            <Link to={`${base}/edit/${doc.id}`} className="button primary">
+              <Icon name="edit" />
+              Edit
+            </Link>
+          )}
+          {doc.type !== "forum" && (
+            <Link to={`${base}/history/${doc.id}`} className="button">
+              <Icon name="history" />
+              History
+            </Link>
+          )}
+          {canWrite(domain) && <Manage doc={doc} docUrl={docUrl} onMoved={setData} onNotice={setNotice} onChanged={changed} />}
+        </div>
+      </div>
+      <div className="doc-meta">
+        <p className="meta">
+          {doc.path} · updated {when(doc.updated)} by {actorLabel(doc.updated_by, me)}
+          {doc.updated_via && ` via ${doc.updated_via}`} · created by {actorLabel(doc.created_by, me)}
+          {doc.status && <span className={`badge ${doc.status}`}>{doc.status}</span>}
+          {doc.source && <span className="badge">source: {doc.source}</span>}
+        </p>
+        <Tags doc={doc} docUrl={docUrl} onChange={setData} />
+      </div>
       {notice && <p role="status">{notice}</p>}
       {problem && <Problem error={problem} />}
       {doc.type === "markdown" ? (
@@ -99,16 +115,21 @@ export function DocumentView({ id }: { id: string }) {
           )}
         </section>
       )}
-      {canWrite(domain) && <Manage doc={doc} docUrl={docUrl} onMoved={setData} onNotice={setNotice} onChanged={changed} />}
     </article>
   );
 }
+
+/** How many tags show before the rest are folded away. */
+const TAGS_SHOWN = 8;
 
 function Tags({ doc, docUrl, onChange }: { doc: DocumentFull; docUrl: string; onChange: (doc: DocumentFull) => void }) {
   const { api } = useSession();
   const domain = useDomain();
   const [text, setText] = useState("");
   const [error, setError] = useState<Error>();
+  const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState(false);
+  const shown = all ? doc.tags : doc.tags.slice(0, TAGS_SHOWN);
 
   async function change(add: string[], remove: string[]) {
     setError(undefined);
@@ -116,6 +137,7 @@ function Tags({ doc, docUrl, onChange }: { doc: DocumentFull; docUrl: string; on
       const { data } = await api.request<DocumentFull>("PATCH", `${docUrl}/tags`, { body: { add, remove } });
       onChange(data);
       setText("");
+      setAdding(false);
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));
     }
@@ -123,7 +145,7 @@ function Tags({ doc, docUrl, onChange }: { doc: DocumentFull; docUrl: string; on
 
   return (
     <div className="tags">
-      {doc.tags.map((tag) => (
+      {shown.map((tag) => (
         <span key={tag} className="tag">
           <Link to={`/d/${domain.id}/search?tag=${encodeURIComponent(tag)}`}>{tag}</Link>
           {canWrite(domain) && (
@@ -133,15 +155,32 @@ function Tags({ doc, docUrl, onChange }: { doc: DocumentFull; docUrl: string; on
           )}
         </span>
       ))}
+      {doc.tags.length > TAGS_SHOWN && (
+        <button type="button" className="tag" onClick={() => setAll(!all)}>
+          {all ? "show fewer" : `+${doc.tags.length - TAGS_SHOWN} more`}
+        </button>
+      )}
       {canWrite(domain) && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (text.trim()) void change([text], []);
-          }}
-        >
-          <input aria-label="New tag" value={text} onChange={(event) => setText(event.target.value)} placeholder="add tag" />
-        </form>
+        <span className="tag-add">
+          <button type="button" className="tag add" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+            + tag
+          </button>
+          {adding && (
+            <form
+              className="popover"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (text.trim()) void change([text], []);
+              }}
+              onKeyDown={(event) => event.key === "Escape" && setAdding(false)}
+            >
+              <input autoFocus aria-label="New tag" value={text} onChange={(event) => setText(event.target.value)} placeholder="new tag" />
+              <button type="submit" disabled={!text.trim()}>
+                Add
+              </button>
+            </form>
+          )}
+        </span>
       )}
       {error && <Problem error={error} />}
     </div>
@@ -191,12 +230,18 @@ function Manage({
   return (
     <section aria-label="Manage" className="manage">
       {mode === null ? (
-        <p>
-          <button type="button" onClick={() => setMode("move")}>Move</button>{" "}
-          <button type="button" onClick={() => setMode("delete")}>Delete</button>
-        </p>
+        <>
+          <button type="button" onClick={() => setMode("move")}>
+            <Icon name="move" />
+            Move
+          </button>
+          <button type="button" className="danger-hover" onClick={() => setMode("delete")}>
+            <Icon name="trash" />
+            Delete
+          </button>
+        </>
       ) : (
-        <form onSubmit={run}>
+        <form onSubmit={run} className="popover">
           {mode === "move" && (
             <label>
               New path (the name follows the file name unless it was renamed)

@@ -12,7 +12,7 @@ const hooks = {
   save: () => {},
   findLinks: async () => [],
   loadImage: async () => null,
-  takeImages: () => false,
+  takeImages: () => false, chooseImages: () => {},
   openDocument: () => {},
 };
 

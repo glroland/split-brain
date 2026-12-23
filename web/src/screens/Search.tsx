@@ -1,8 +1,9 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { loadPage } from "../api";
 import { useDomain, useSession } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
+import { Icon } from "../Icon";
 import { Link, Problem } from "../Link";
 import { navigate, useLocation } from "../router";
 import type { Hit, TagCount } from "../types";
@@ -23,9 +24,12 @@ export function Search() {
     if (value) query[name] = value;
   }
   const key = search.toString();
+  // Nothing is listed until something is asked for.
+  const asked = tags.length > 0 || Object.keys(query).some((name) => name !== "tag" && name !== "match");
 
   const first = useLoad(
-    (signal) => loadPage<Hit>(api, `/domains/${domain.id}/search`, "cursor", undefined, query, signal),
+    async (signal) =>
+      asked ? await loadPage<Hit>(api, `/domains/${domain.id}/search`, "cursor", undefined, query, signal) : undefined,
     [domain.id, key],
   );
   const [more, setMore] = useState<{ key: string; hits: Hit[]; next: string | undefined } | null>(null);
@@ -39,8 +43,18 @@ export function Search() {
     [domain.id],
   );
 
+  const form = useRef<HTMLFormElement>(null);
+
+  /** What is typed in the form goes along with every change, so nothing typed is lost. */
   function go(change: (params: URLSearchParams) => void) {
     const params = new URLSearchParams(search);
+    const fields = new FormData(form.current!);
+    for (const name of filterNames) {
+      if (name === "match") continue;
+      const value = String(fields.get(name) ?? "").trim();
+      if (value) params.set(name, value);
+      else params.delete(name);
+    }
     change(params);
     const text = params.toString();
     navigate(`${base}/search${text ? `?${text}` : ""}`);
@@ -48,15 +62,7 @@ export function Search() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    go((params) => {
-      for (const name of filterNames) {
-        const value = String(form.get(name) ?? "").trim();
-        // "all" is what the API does anyway, so it stays out of the address.
-        if (value && !(name === "match" && value === "all")) params.set(name, value);
-        else params.delete(name);
-      }
-    });
+    go(() => {});
   }
 
   async function older() {
@@ -69,15 +75,20 @@ export function Search() {
     }
   }
 
+  const others = known.data?.items.filter((t) => !tags.includes(t.tag)) ?? [];
+
   return (
-    <section>
+    <section className="search">
       <h1>Search {domain.name}</h1>
-      <form onSubmit={submit} key={key} className="search-form" role="search">
-        <label>
-          Words
-          <input name="q" defaultValue={search.get("q") ?? ""} maxLength={500} />
-        </label>
-        <div className="filters">
+      <form ref={form} onSubmit={submit} key={key} className="search-form" role="search">
+        <div className="search-bar">
+          <input name="q" aria-label="Words" placeholder="Search words…" defaultValue={search.get("q") ?? ""} maxLength={500} />
+          <button type="submit">
+            <Icon name="search" />
+            Search
+          </button>
+        </div>
+        <div className="inline-form">
           <label>
             Status
             <select name="status" defaultValue={search.get("status") ?? ""}>
@@ -95,49 +106,54 @@ export function Search() {
             Updated before
             <input name="updated_before" type="date" defaultValue={search.get("updated_before") ?? ""} />
           </label>
-          <label>
-            Tags match
-            <select name="match" defaultValue={search.get("match") ?? "all"}>
-              <option value="all">all of them</option>
-              <option value="any">any of them</option>
-            </select>
-          </label>
         </div>
-        <button type="submit">Search</button>
       </form>
 
-      <p className="tags">
-        {tags.map((tag) => (
-          <span key={tag} className="tag selected">
-            {tag}
-            <button type="button" aria-label={`Remove ${tag} from the search`} onClick={() =>
-                go((p) => {
-                  p.delete("tag");
-                  for (const other of tags) if (other !== tag) p.append("tag", other);
-                })
-              }>
-              ×
+      {(tags.length > 0 || others.length > 0) && (
+        <div className="tags tag-filter">
+          <span className="meta">Tags</span>
+          {tags.map((tag) => (
+            <span key={tag} className="tag selected">
+              {tag}
+              <button
+                type="button"
+                aria-label={`Remove ${tag} from the search`}
+                onClick={() =>
+                  go((p) => {
+                    p.delete("tag");
+                    for (const other of tags) if (other !== tag) p.append("tag", other);
+                    if (tags.length <= 2) p.delete("match");
+                  })
+                }
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          {/* Choosing between all and any only means something with two or more. */}
+          {tags.length > 1 && (
+            <select
+              aria-label="Tags match"
+              value={search.get("match") ?? "all"}
+              onChange={(event) =>
+                go((p) => (event.target.value === "any" ? p.set("match", "any") : p.delete("match")))
+              }
+            >
+              <option value="all">match all</option>
+              <option value="any">match any</option>
+            </select>
+          )}
+          {others.map((t) => (
+            <button key={t.tag} type="button" className="tag" onClick={() => go((p) => p.append("tag", t.tag))}>
+              {t.tag} <small>{t.count}</small>
             </button>
-          </span>
-        ))}
-      </p>
-      {known.data && known.data.items.length > 0 && (
-        <details>
-          <summary>Tags in this domain</summary>
-          <p className="tags">
-            {known.data.items
-              .filter((t) => !tags.includes(t.tag))
-              .map((t) => (
-                <button key={t.tag} type="button" className="tag" onClick={() => go((p) => p.append("tag", t.tag))}>
-                  {t.tag} ({t.count})
-                </button>
-              ))}
-          </p>
-        </details>
+          ))}
+        </div>
       )}
 
       {first.error && <Problem error={first.error} />}
-      {first.loading && !first.data && <p role="status">Searching…</p>}
+      {asked && first.loading && !first.data && <p role="status">Searching…</p>}
+      {!asked && <p className="meta">Type some words, or choose a filter or a tag, then search.</p>}
       {first.data && hits.length === 0 && <p>Nothing matches.</p>}
       <ul className="entries results">
         {hits.map((hit) => (

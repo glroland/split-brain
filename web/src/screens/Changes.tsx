@@ -3,6 +3,7 @@ import { loadPage } from "../api";
 import { useDomain, useSession } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
+import { Icon } from "../Icon";
 import { Link, Problem } from "../Link";
 import type { ChangeEntry } from "../types";
 
@@ -20,6 +21,9 @@ export function Changes() {
   const extra = more?.key === key ? more : null;
   const items = [...(first.data?.items ?? []), ...(extra?.items ?? [])];
   const next = extra ? extra.next : first.data?.next;
+
+  // Most changes give no reason, so the column shows only when one does.
+  const reasons = items.some((change) => change.reason);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -39,7 +43,7 @@ export function Changes() {
   return (
     <section aria-label="Changes">
       <h2>Changes</h2>
-      <form onSubmit={submit} className="filters">
+      <form onSubmit={submit} className="inline-form">
         <label>
           From
           <input type="date" value={filter.after} onChange={(e) => setFilter({ ...filter, after: e.target.value })} />
@@ -55,13 +59,16 @@ export function Changes() {
         <datalist id="authors">
           <option value={me.actor}>me</option>
         </datalist>
-        <button type="submit">Filter</button>
+        <button type="submit">
+          <Icon name="filter" />
+          Filter
+        </button>
       </form>
       {first.error && <Problem error={first.error} />}
       {first.data && items.length === 0 && <p>No changes match.</p>}
       <table className="table">
         <thead>
-          <tr><th>When</th><th>Who</th><th>What</th><th>Document</th><th>Reason</th></tr>
+          <tr><th>When</th><th>Who</th><th>What</th><th>Document</th>{reasons && <th>Reason</th>}</tr>
         </thead>
         <tbody>
           {items.map((change) => (
@@ -71,15 +78,15 @@ export function Changes() {
                 {actorLabel(change.actor, me)}
                 {change.via && ` via ${change.via}`}
               </td>
-              <td>{change.kind}</td>
-              <td>
+              <td><span className={`pill kind-${change.kind}`}>{change.kind}</span></td>
+              <td className="wide">
                 {change.removed ? (
                   <em>removed for good</em>
                 ) : (
-                  <Link to={`/d/${domain.id}/history/${change.document}`}>{change.title || change.document}</Link>
+                  <Link to={`/d/${domain.id}/${change.kind === "post" || change.kind === "unpost" ? "doc" : "history"}/${change.document}`}>{change.title || change.document}</Link>
                 )}
               </td>
-              <td>{change.reason}</td>
+              {reasons && <td>{change.reason}</td>}
             </tr>
           ))}
         </tbody>

@@ -6,6 +6,7 @@ import { lineDiff } from "../diff";
 import { CsvTable, type CsvView, CsvViewSwitch } from "../CsvTable";
 import { Editor, type EditorHandle, type EditorMode, type LinkTarget } from "../Editor";
 import { useLoad } from "../hooks";
+import { Icon } from "../Icon";
 import { addImages, loaderFor } from "../images";
 import { CodeBar, FormatBar } from "../FormatBar";
 import { Link, Problem } from "../Link";
@@ -219,11 +220,9 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
       <p className="crumbs">
         <Link to={`/d/${domain.id}/doc/${initial.id}`}>← Back to the document</Link> · {initial.path}
       </p>
-      <h1>{initial.title}</h1>
-      <p className="toolbar">
-        <span role="status">{label[status.kind]}</span>{" "}
-        <button type="button" onClick={() => void save()} disabled={status.kind === "conflict"}>Save</button>{" "}
-        <button type="button" onClick={() => void done()} disabled={status.kind === "conflict"}>Done</button>{" "}
+      <div className="toolbar">
+        <h1>{initial.title}</h1>
+        <span role="status" className={`save-state ${status.kind}`}>{label[status.kind]}</span>
         {isTableKind(initial.type) && <CsvViewSwitch view={csvView} onChange={setCsvView} />}
         {isMarkdown && (
           <span role="group" aria-label="View" className="modes">
@@ -231,7 +230,15 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
             <button type="button" aria-pressed={mode === "raw"} onClick={() => setMode("raw")}>Raw</button>
           </span>
         )}
-      </p>
+        <button type="button" onClick={() => void save()} disabled={status.kind === "conflict"}>
+          <Icon name="save" />
+          Save
+        </button>
+        <button type="button" className="primary" onClick={() => void done()} disabled={status.kind === "conflict"}>
+          <Icon name="check" />
+          Done
+        </button>
+      </div>
       {notice && <p role="status" className="notice">{notice}</p>}
       {status.kind === "error" && <Problem error={status.error} />}
       {status.kind === "conflict" ? (
@@ -244,9 +251,10 @@ function Editing({ initial, docUrl }: { initial: DocumentFull; docUrl: string })
               <button type="button" role="tab" aria-selected={pane === "preview"} onClick={() => setPane("preview")}>Preview</button>
             </div>
           )}
-          {isMarkdown && (
+          {/* The visual view's own toolbar has the image button. */}
+          {isMarkdown && mode === "raw" && (
             <FormatBar
-              onFormat={mode === "raw" ? (command) => editor.current?.format(command) : undefined}
+              onFormat={(command) => editor.current?.format(command)}
               onImages={(files) => editor.current?.insertImages(files)}
             />
           )}

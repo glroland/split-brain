@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { readableOn } from "./colour";
 import { DomainContext, ImagesContext, TreeContext, useDomain, useSession } from "./context";
 import { createImageLoader } from "./images";
+import { Icon } from "./Icon";
 import { Link } from "./Link";
 import { Logo } from "./Logo";
 import { ImportUrlDialog, NewForumDialog, NewFolderDialog } from "./CreateDialogs";
@@ -99,10 +100,10 @@ export function Shell() {
           {shown && (
             <>
               {canWrite(shown) && <NewMenu base={base} current={here("new") === "current"} onChoose={setCreating} />}
-              {canWrite(shown) && <Link to={`${base}/upload`} className={here("upload")}>Upload</Link>}
-              <Link to={`${base}/browse`} className={here("browse")}>Browse</Link>
-              <Link to={`${base}/search`} className={here("search")}>Search</Link>
-              {shown.role === "admin" && <Link to={`${base}/admin`} className={here("admin")}>Admin</Link>}
+              {canWrite(shown) && <Link to={`${base}/upload`} className={here("upload")}><Icon name="upload" />Upload</Link>}
+              <Link to={`${base}/browse`} className={here("browse")}><Icon name="folder" />Browse</Link>
+              <Link to={`${base}/search`} className={here("search")}><Icon name="search" />Search</Link>
+              {shown.role === "admin" && <Link to={`${base}/admin`} className={here("admin")}><Icon name="shield" />Admin</Link>}
             </>
           )}
         </nav>

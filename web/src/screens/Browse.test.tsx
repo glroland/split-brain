@@ -93,6 +93,7 @@ describe("DocumentView", () => {
     history.replaceState(null, "", `/d/${work.id}/doc/${id}`);
     render(<App auth={auth} />);
     await screen.findByRole("heading", { name: "A note" });
+    fireEvent.click(screen.getByRole("button", { name: "+ tag" }));
     fireEvent.change(screen.getByLabelText("New tag"), { target: { value: "y" } });
     fireEvent.submit(screen.getByLabelText("New tag"));
     expect(await screen.findByText("y")).toBeTruthy();

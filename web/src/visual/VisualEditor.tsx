@@ -32,6 +32,7 @@ export default function VisualEditor(props: Props) {
   const text = useRef(props.initialValue);
   const save = useRef<(edited: string) => string>((edited) => edited);
   const [failed, setFailed] = useState<string>();
+  const picker = useRef<HTMLInputElement>(null);
 
   const focus = () => editor.current?.builder.editor.action((ctx) => ctx.get(editorViewCtx).focus());
 
@@ -90,6 +91,7 @@ export default function VisualEditor(props: Props) {
       findLinks: (query) => latest.current.findLinks(query),
       loadImage: (target) => latest.current.loadImage?.(target) ?? Promise.resolve(null),
       takeImages: putImages,
+      chooseImages: () => picker.current?.click(),
       openDocument: (path) => latest.current.onOpenLink?.(path),
     };
     const started = text.current;
@@ -132,6 +134,19 @@ export default function VisualEditor(props: Props) {
 
   return (
     <div className="editor visual" data-mode="visual" data-language="markdown" ref={host}>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        aria-label="Choose images"
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (files.length) putImages(files);
+        }}
+      />
       {failed && (
         <p role="alert" className="problem">
           The visual view could not start ({failed}). Use the raw view.

@@ -3,6 +3,7 @@ import { NewDocumentDialog, NewFolderDialog } from "../CreateDialogs";
 import { useDomain, useSession } from "../context";
 import { actorLabel, when } from "../format";
 import { useLoad } from "../hooks";
+import { Icon } from "../Icon";
 import { Link, Problem } from "../Link";
 import { encodePath, newDocument, uploadPage } from "../links";
 import { folderOf } from "../names";
@@ -24,15 +25,33 @@ export function Browse({ path }: { path: string }) {
 
   return (
     <section>
-      <nav aria-label="Folder" className="crumbs">
-        <Link to={`${base}/browse`}>{domain.name}</Link>
-        {crumbs.map((name, i) => (
-          <span key={i}>
-            {" / "}
-            <Link to={`${base}/browse/${encodePath(crumbs.slice(0, i + 1).join("/"))}`}>{name}</Link>
-          </span>
-        ))}
-      </nav>
+      <div className="doc-head">
+        <nav aria-label="Folder" className="crumbs">
+          <Link to={`${base}/browse`}>{domain.name}</Link>
+          {crumbs.map((name, i) => (
+            <span key={i}>
+              {" / "}
+              <Link to={`${base}/browse/${encodePath(crumbs.slice(0, i + 1).join("/"))}`}>{name}</Link>
+            </span>
+          ))}
+        </nav>
+        {canWrite(domain) && (
+          <div className="actions">
+            <button type="button" className="primary" onClick={() => navigate(newDocument(base, path))}>
+              <Icon name="new" />
+              New document
+            </button>
+            <button type="button" onClick={() => navigate(uploadPage(base, path))}>
+              <Icon name="upload" />
+              Upload document
+            </button>
+            <button type="button" onClick={() => setDialog("folder")}>
+              <Icon name="folder" />
+              New folder
+            </button>
+          </div>
+        )}
+      </div>
       {error && <Problem error={error} />}
       {loading && !data && <p role="status">Loading…</p>}
       {data && (
@@ -57,19 +76,6 @@ export function Browse({ path }: { path: string }) {
           </ul>
           {data.folders.length + data.documents.length === 0 && <p>This folder has no documents.</p>}
         </>
-      )}
-      {canWrite(domain) && (
-        <p className="actions">
-          <button type="button" onClick={() => navigate(newDocument(base, path))}>
-            New document
-          </button>{" "}
-          <button type="button" onClick={() => navigate(uploadPage(base, path))}>
-            Upload document
-          </button>{" "}
-          <button type="button" onClick={() => setDialog("folder")}>
-            New folder
-          </button>
-        </p>
       )}
       {dialog === "document" && (
         <NewDocumentDialog folder={wanted ? folderOf(wanted) : path} name={wanted ? (wanted.split("/").pop() ?? "") : ""} onClose={() => setDialog(null)} />

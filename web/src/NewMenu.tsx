@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ContextMenu } from "./ContextMenu";
+import { Icon } from "./Icon";
 import { Link } from "./Link";
 import { navigate } from "./router";
 
@@ -22,6 +23,7 @@ export function NewMenu({ base, current, onChoose }: { base: string; current: bo
   return (
     <span className={`split${current ? " current" : ""}`}>
       <Link to={`${base}/new`} className={current ? "current" : undefined}>
+        <Icon name="new" />
         New
       </Link>
       <button
