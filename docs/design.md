@@ -633,6 +633,8 @@ Tests come in two parts:
 
 ## Build order
 
+Mind maps are proposed in [mindmaps.md](mindmaps.md). They are not agreed, so no step below builds them.
+
 Each step ends with something deployed to dev/test and tested. Requirement numbers refer to the [requirements](requirements.md).
 
 | Step | Builds | Requirements |
