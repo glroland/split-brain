@@ -44,6 +44,7 @@ pub fn router(state: Shared) -> Router {
             "/api/v1/domains/{d}/members",
             get(list_members).put(set_member).delete(remove_member),
         )
+        .route("/api/v1/domains/{d}/candidates", get(candidates))
         .route("/api/v1/domains/{d}/audit", get(domain_audit))
         .route("/api/v1/audit", get(system_audit))
         .route("/api/v1/agents", get(list_agents).post(register_agent))
@@ -90,6 +91,7 @@ impl FromRequestParts<Shared> for Caller {
         let claims = state.verifier.verify(token).await?;
 
         let config = state.verifier.config();
+        let mut unconnected = None;
         let registration = match claims
             .azp
             .as_deref()
@@ -98,18 +100,30 @@ impl FromRequestParts<Shared> for Caller {
             None => Registration::Unknown,
             Some(name) => {
                 let name = name.to_string();
+                let lookup = name.clone();
                 match state
                     .system
-                    .call(move |conn| store::agent(conn, &name))
+                    .call(move |conn| store::agent(conn, &lookup))
                     .await?
                 {
                     None => Registration::Unknown,
-                    Some(agent) if agent.enabled => Registration::Enabled,
+                    Some(agent) if agent.enabled => {
+                        if !agent.connected {
+                            unconnected = Some(name);
+                        }
+                        Registration::Enabled
+                    }
                     Some(_) => Registration::Disabled,
                 }
             }
         };
         let mut caller = Caller::from_claims(claims, config, registration)?;
+        if let Some(name) = unconnected {
+            state
+                .system
+                .call(move |conn| store::connect_agent(conn, &name))
+                .await?;
+        }
         if !matches!(caller.via, Via::Agent(_)) {
             caller.user_id = users::resolve(
                 state,
@@ -552,7 +566,56 @@ async fn list_members(
     let (domain, grant) = state.access(&caller, &id).await?;
     require(grant, Action::AssignRoles)?;
     let db = state.domain_db(&domain.id)?;
-    Ok(Json(db.call(|conn| store::members(conn)).await?))
+    let mut members = db.call(|conn| store::members(conn)).await?;
+    // For an agent, "signed in" is kept with its registration.
+    let agents = state.system.call(|conn| store::agents(conn)).await?;
+    for member in &mut members {
+        if let Some(name) = &member.agent {
+            member.signed_in = agents.iter().any(|a| a.connected && &a.name == name);
+        }
+    }
+    Ok(Json(members))
+}
+
+#[derive(Deserialize)]
+struct Candidate {
+    email: Option<String>,
+}
+
+/// What can be given a role. Other people's addresses go to a system admin
+/// only; anyone else may ask about one address.
+#[derive(Serialize)]
+struct Candidates {
+    agents: Vec<store::Agent>,
+    people: Vec<String>,
+    known: Option<bool>,
+}
+
+async fn candidates(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Params(query): Params<Candidate>,
+) -> Result<Json<Candidates>, ApiError> {
+    let (_, grant) = state.access(&caller, &id).await?;
+    require(grant, Action::AssignRoles)?;
+    let email = query.email.map(|email| email.trim().to_lowercase());
+    let everyone = caller.system_admin;
+    let answer = state
+        .system
+        .call(move |conn| {
+            Ok(Candidates {
+                agents: store::agents(conn)?,
+                people: if everyone {
+                    users::list(conn)?.into_iter().map(|u| u.email).collect()
+                } else {
+                    Vec::new()
+                },
+                known: email.map(|email| users::known(conn, &email)).transpose()?,
+            })
+        })
+        .await?;
+    Ok(Json(answer))
 }
 
 #[derive(Deserialize)]

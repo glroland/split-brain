@@ -175,6 +175,13 @@ export interface Agent {
   name: string;
   client_id: string;
   enabled: boolean;
+  connected: boolean;
+}
+
+export interface Candidates {
+  agents: Agent[];
+  people: string[];
+  known: boolean | null;
 }
 
 export interface BackupTarget {

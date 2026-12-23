@@ -198,7 +198,8 @@ function Agents() {
         {agents.data?.map((agent) => (
           <li key={agent.name}>
             <strong>{agent.name}</strong> <span className="meta">{agent.client_id}</span>
-            {!agent.enabled && <span className="badge">disabled</span>}{" "}
+            {!agent.enabled && <span className="badge">disabled</span>}
+            {!agent.connected && <span className="meta"> never connected</span>}{" "}
             <button type="button" onClick={() => void attempt(() => api.request("PATCH", `/agents/${agent.name}`, { body: { enabled: !agent.enabled } }))}>
               {agent.enabled ? "Disable" : "Enable"}
             </button>{" "}

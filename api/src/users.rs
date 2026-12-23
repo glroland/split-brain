@@ -186,6 +186,15 @@ pub fn list(conn: &Connection) -> Result<Vec<User>, ApiError> {
     Ok(users.collect::<Result<_, _>>()?)
 }
 
+/// Whether someone has signed in with this verified address.
+pub fn known(conn: &Connection, email: &str) -> Result<bool, ApiError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1)",
+        [email],
+        |row| row.get(0),
+    )?)
+}
+
 /// Lets the next verified sign-in with this address link to its user again.
 /// The old sign-ins stay, so that history still shows who it was.
 pub fn reset_sign_in(conn: &Connection, email: &str) -> Result<Option<String>, ApiError> {

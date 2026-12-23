@@ -17,6 +17,11 @@ describe("domain admin", () => {
     { email: null, agent: "bot", role: "read", signed_in: false },
   ];
   const membersUrl = `/domains/${work.id}/members`;
+  const candidatesUrl = `/domains/${work.id}/candidates`;
+  const candidates = (call: { path: string; query: URLSearchParams }) =>
+    call.path === candidatesUrl
+      ? { agents: [{ name: "helper", client_id: "split-brain-agent-helper", enabled: true, connected: false }], people: [], known: call.query.has("email") ? false : null }
+      : undefined;
 
   it("is hidden from members who are not admins", async () => {
     stubApi([work]);
@@ -26,7 +31,7 @@ describe("domain admin", () => {
   });
 
   it("lists members, changes a role, adds and removes", async () => {
-    const calls = stubApi([admin], (call) => (call.path === membersUrl && call.method === "GET" ? members : undefined), (call) => (call.method === "PUT" ? new Response(null, { status: 200 }) : call.method === "DELETE" ? new Response(null, { status: 204 }) : undefined));
+    const calls = stubApi([admin], (call) => (call.path === membersUrl && call.method === "GET" ? members : undefined), candidates, (call) => (call.method === "PUT" ? new Response(null, { status: 200 }) : call.method === "DELETE" ? new Response(null, { status: 204 }) : undefined));
     render(<App auth={auth} />);
     expect(await screen.findByText("ann@example.com")).toBeTruthy();
     expect(screen.getByText("waiting for first sign-in")).toBeTruthy();
@@ -36,7 +41,10 @@ describe("domain admin", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ email: "ann@example.com", role: "admin" }));
 
     fireEvent.change(screen.getByLabelText("Who"), { target: { value: " Cy@Example.com " } });
-    fireEvent.click(screen.getByText("Add"));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("never signed in");
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Add anyway" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")[1]?.body).toEqual({ email: "Cy@Example.com", role: "read" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Remove agent:bot" }));
@@ -50,16 +58,18 @@ describe("domain admin", () => {
     await screen.findByText("agent:bot");
     const botRole = screen.getByLabelText("Role of agent:bot");
     expect(within(botRole).queryByText("Domain admin")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Who"), { target: { value: "helper" } });
+    fireEvent.change(screen.getByLabelText("Add"), { target: { value: "agent" } });
     expect(within(screen.getByLabelText("Can")).queryByText("Domain admin")).toBeNull();
   });
 
   it("shows the API's reason when a role change is refused", async () => {
-    stubApi([admin], (call) => (call.path === membersUrl && call.method === "GET" ? members : undefined), (call) => (call.method === "PUT" ? new Response(JSON.stringify({ title: "Bad Request", status: 400, detail: "that agent is not registered" }), { status: 400 }) : undefined));
+    stubApi([admin], (call) => (call.path === membersUrl && call.method === "GET" ? members : undefined), candidates, (call) => (call.method === "PUT" ? new Response(JSON.stringify({ title: "Bad Request", status: 400, detail: "that agent is not registered" }), { status: 400 }) : undefined));
     render(<App auth={auth} />);
     await screen.findByText("agent:bot");
-    fireEvent.change(screen.getByLabelText("Who"), { target: { value: "ghost" } });
-    fireEvent.click(screen.getByText("Add"));
+    fireEvent.change(screen.getByLabelText("Add"), { target: { value: "agent" } });
+    await screen.findByRole("option", { name: "helper" });
+    fireEvent.change(screen.getByLabelText("Who"), { target: { value: "helper" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect((await screen.findByRole("alert")).textContent).toContain("not registered");
   });
 

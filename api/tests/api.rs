@@ -211,6 +211,7 @@ async fn health_is_the_only_route_without_sign_in() {
         (Method::GET, format!("/domains/{domain}/audit")),
         (Method::GET, "/audit".to_string()),
         (Method::GET, "/backups".to_string()),
+        (Method::GET, format!("/domains/{domain}/candidates")),
         (Method::GET, "/agents".to_string()),
         (Method::POST, "/agents".to_string()),
         (Method::PATCH, "/agents/x".to_string()),
@@ -717,7 +718,7 @@ async fn agents_are_registered_then_granted_roles() {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
         agent,
-        json!({ "name": "bot", "client_id": "split-brain-agent-bot", "enabled": true })
+        json!({ "name": "bot", "client_id": "split-brain-agent-bot", "enabled": true, "connected": false })
     );
     assert_eq!(
         api.post("/agents", &admin, json!({ "name": "bot" }))
@@ -764,6 +765,48 @@ async fn agents_are_registered_then_granted_roles() {
 
     let (_, listed) = api.get("/agents", &admin).await;
     assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["connected"], true);
+    let (_, listed) = api.get(&members, &admin).await;
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["agent"] == "bot" && m["signed_in"] == true)
+    );
+}
+
+#[tokio::test]
+async fn people_are_suggested_to_system_admins_only() {
+    let api = Api::start("candidates").await;
+    let id = api.domain("Work").await;
+    api.grant(&id, "boss@example.com", "admin").await;
+    api.grant(&id, "typo@example.com", "read").await;
+    api.register_agent("bot").await;
+    let boss = api.realm.user("boss", "boss@example.com");
+    let admin = api.realm.system_admin();
+    let path = format!("/domains/{id}/candidates");
+
+    let (status, found) = api
+        .get(&format!("{path}?email=TYPO@example.com"), &boss)
+        .await;
+    assert_eq!(status, OK);
+    assert_eq!(found["known"], false);
+    assert_eq!(found["people"], json!([]));
+    assert_eq!(found["agents"][0]["name"], "bot");
+    assert_eq!(found["agents"][0]["connected"], false);
+
+    let (_, found) = api
+        .get(&format!("{path}?email=boss@example.com"), &admin)
+        .await;
+    assert_eq!(found["known"], true);
+    assert!(
+        found["people"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("boss@example.com"))
+    );
+    assert_eq!(api.get(&path, &admin).await.1["known"], Value::Null);
 }
 
 #[tokio::test]

@@ -123,6 +123,7 @@ A system admin has no access to content without also holding a domain role. Crea
 | F21 | Changes to roles and domains are recorded in an audit log that admins can view | 1a |
 | F91 | A system admin can permanently delete an archived domain, with its documents, history, roles, domain audit log and backups; the deletion is recorded without content and survives a restore | 1a |
 | F92 | Moving to another Keycloak realm keeps everyone's roles and history: a person is found again by verified email | 1a |
+| F99 | When adding a role, an admin picks an agent from those registered, and is warned and asked to confirm before granting a role to an address that has never signed in. Agents that have never connected are marked. Split Brain has no access to Keycloak's user list, so it does not prove an account exists there; a grant gives access only to someone Keycloak signs in | 1a |
 
 ### Documents
 

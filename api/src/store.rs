@@ -50,6 +50,8 @@ pub fn system_migrations() -> Vec<String> {
          CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
          CREATE TABLE removed_domains (id TEXT PRIMARY KEY);"
             .to_string(),
+        // When an agent first signed in, to show the ones that never have.
+        "ALTER TABLE agents ADD COLUMN connected_at TEXT;".to_string(),
     ]
 }
 
@@ -318,6 +320,8 @@ pub struct Agent {
     pub name: String,
     pub client_id: String,
     pub enabled: bool,
+    /// Whether it has ever signed in.
+    pub connected: bool,
 }
 
 fn agent_from(row: &rusqlite::Row) -> rusqlite::Result<Agent> {
@@ -326,11 +330,13 @@ fn agent_from(row: &rusqlite::Row) -> rusqlite::Result<Agent> {
         client_id: format!("{}{name}", crate::auth::AGENT_CLIENT_PREFIX),
         name,
         enabled: row.get(1)?,
+        connected: row.get(2)?,
     })
 }
 
 pub fn agents(conn: &Connection) -> Result<Vec<Agent>, ApiError> {
-    let mut statement = conn.prepare("SELECT name, enabled FROM agents ORDER BY name")?;
+    let mut statement =
+        conn.prepare("SELECT name, enabled, connected_at IS NOT NULL FROM agents ORDER BY name")?;
     let rows = statement.query_map([], agent_from)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -338,11 +344,20 @@ pub fn agents(conn: &Connection) -> Result<Vec<Agent>, ApiError> {
 pub fn agent(conn: &Connection, name: &str) -> Result<Option<Agent>, ApiError> {
     Ok(conn
         .query_row(
-            "SELECT name, enabled FROM agents WHERE name = ?1",
+            "SELECT name, enabled, connected_at IS NOT NULL FROM agents WHERE name = ?1",
             [name],
             agent_from,
         )
         .optional()?)
+}
+
+/// Records the first time an agent signed in.
+pub fn connect_agent(conn: &Connection, name: &str) -> Result<(), ApiError> {
+    conn.execute(
+        &format!("UPDATE agents SET connected_at = {NOW} WHERE name = ?1 AND connected_at IS NULL"),
+        [name],
+    )?;
+    Ok(())
 }
 
 pub fn insert_agent(conn: &Connection, name: &str) -> Result<(), ApiError> {
