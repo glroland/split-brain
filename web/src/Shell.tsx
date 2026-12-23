@@ -123,7 +123,7 @@ export function Shell() {
         >
           {theme === "dark" ? "☀" : "☾"}
         </button>
-        <button type="button" onClick={signOut}>
+        <button type="button" className="sign-out" onClick={signOut}>
           Sign out
         </button>
       </header>

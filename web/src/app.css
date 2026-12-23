@@ -35,6 +35,7 @@
   --syn-keyword: #c4a7ff;
   --violet: #8b5cf6;
   --brand: linear-gradient(135deg, #7c3aed, #2563eb);
+  --brand-soft: linear-gradient(135deg, #9d8be0, #7b9fdc);
 }
 
 :root[data-theme="light"] {
@@ -1781,22 +1782,37 @@ button.quick-folder:hover:not(:disabled) {
   height: 1.85rem;
   padding: 0;
   border-radius: 6px;
-  background: var(--brand);
+  background: var(--brand-soft);
   color: var(--on-accent);
-  box-shadow: 0 2px 8px rgba(99, 72, 235, 0.35);
 }
 
 .main-nav a.new-quick:hover {
-  background: var(--brand);
+  background: var(--brand-soft);
   color: var(--on-accent);
-  filter: brightness(1.12);
+  filter: brightness(1.08);
 }
 
 .main-nav a.new-quick.current {
-  background: var(--brand);
+  background: var(--brand-soft);
   color: var(--on-accent);
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* Sign out carries the brand colours, in small bold white. */
+.band button.sign-out {
+  border-color: transparent;
+  background: var(--brand) border-box;
+  color: var(--on-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(99, 72, 235, 0.35);
+}
+
+.band button.sign-out:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--brand) border-box;
+  filter: brightness(1.12);
 }
 
 .main-nav .nav-button {
