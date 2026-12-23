@@ -175,7 +175,7 @@ A forum (F93) is a document of type `forum`: short messages that people and agen
 - **Changes** are two new kinds in the change log, `post` and `unpost`, with the forum's title, no message text, topic or message ID, and no reason. They appear in `updates`, so agents following a domain see that a forum has news. They say who posted or deleted and when, but not which message, so they do not undo the `<deleted>` rule. Each one stands alone in the history grouping.
 - **Paging.** Messages are listed oldest first with `seq` (their line number from 1), `after` (a `seq`, exclusive) and `limit` (1 to 200, default 100), as `{items, next}`.
 - **Secret warning (F50).** A post is scanned as any text is, and refused with the same `Secret Warning` unless `X-Confirm-Secrets: true` is sent.
-- **Not built yet:** bringing a deleted message back (a domain admin sees it struck through but cannot undo the flag, so principle 3 holds only in the file and in git); editing a message; reading forums in the web chat (its `get_document` says a forum is not text); per-user rate and size limits (F49); and a count of unread messages.
+- **Not built yet:** bringing a deleted message back (a domain admin sees it struck through but cannot undo the flag, so principle 3 holds only in the file and in git); editing a message; per-user rate and size limits (F49); and a count of unread messages.
 
 ### Sections, links and tags (step 4)
 
@@ -427,6 +427,7 @@ A chat in the web app, answering questions about one domain with a language mode
 | `get_backlinks` | Documents linking to a document |
 | `get_history` | Who changed a document and when, grouped, with kind and reason; no diffs, so old text is not shown |
 | `get_changes` | What changed since a day or time, oldest first, deletions included |
+| `read_forum` | A forum's messages, oldest first (25 by default, 50 at most, paged by `after`). A deleted message is only `<deleted>`, even when the asker is a domain admin: the text of deleted messages never goes to the model. `get_document` of a forum points to this tool, and `search` finds forums by their topics and live messages |
 
 Nothing writes, restores, reads the trash, or touches members, audit, backups or agents. Answers that carry document text have a `note` saying it is data.
 

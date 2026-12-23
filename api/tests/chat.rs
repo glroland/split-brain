@@ -351,7 +351,7 @@ async fn the_model_searches_reads_and_answers() {
     assert_eq!(asked.len(), 3);
     assert_eq!(asked[0]["model"], "test-model");
     assert_eq!(asked[0]["stream"], false);
-    assert_eq!(asked[0]["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(asked[0]["tools"].as_array().unwrap().len(), 8);
     let messages = asked[0]["messages"].as_array().unwrap();
     assert_eq!(messages[0]["role"], "system");
     assert!(
@@ -555,4 +555,87 @@ async fn history_and_changes_are_readable_by_the_model() {
     assert_eq!(result(2)["changes"][0]["title"], "a.md");
     assert_eq!(result(3)["documents"][0]["path"], "a.md");
     assert_eq!(result(4)["tags"], json!([]));
+}
+
+#[tokio::test]
+async fn the_model_reads_and_finds_forums_but_never_a_deleted_message() {
+    let s = setup("chat-forum").await;
+    s.enable().await;
+    let base = format!("/domains/{}", s.domain);
+    let (status, forum) = s
+        .api
+        .post(
+            &format!("{base}/forums"),
+            &s.writer,
+            json!({"path": "team/standup.forum", "title": "Standup"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{forum}");
+    let url = format!(
+        "{base}/documents/{}/messages",
+        forum["id"].as_str().unwrap()
+    );
+    let (_, first) = s
+        .api
+        .post(
+            &url,
+            &s.writer,
+            json!({"topic": "Blockers", "text": "The pelican is stuck"}),
+        )
+        .await;
+    let (_, second) = s
+        .api
+        .post(
+            &url,
+            &s.writer,
+            json!({"parent": first["id"], "text": "Secret launch code"}),
+        )
+        .await;
+    let (status, _) = s
+        .api
+        .delete(
+            &format!("{url}/{}", second["id"].as_str().unwrap()),
+            &s.writer,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    s.fake
+        .say(calling("c1", "search", json!({ "q": "pelican" })))
+        .say(calling("c2", "search", json!({ "q": "launch" })))
+        .say(calling(
+            "c3",
+            "read_forum",
+            json!({ "document": "team/standup.forum" }),
+        ))
+        .say(calling(
+            "c4",
+            "get_document",
+            json!({ "document": "team/standup.forum" }),
+        ))
+        .say(text("Done."));
+    // An admin asks, and still gets no deleted text.
+    let (status, _) = s
+        .ask(&s.admin, json!({ "message": "what is in the forum?" }))
+        .await;
+    assert_eq!(status, OK);
+    let asked = s.fake.requests();
+    let result = |n: usize| -> Value {
+        serde_json::from_str(
+            asked[n]["messages"].as_array().unwrap().last().unwrap()["content"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(result(1)["results"][0]["type"], "forum");
+    assert_eq!(result(2)["results"], json!([]));
+    let read = result(3);
+    assert_eq!(read["messages"][0]["topic"], "Blockers");
+    assert_eq!(read["messages"][0]["text"], "The pelican is stuck");
+    assert_eq!(read["messages"][1]["text"], "<deleted>");
+    assert_eq!(read["messages"][1]["deleted"], true);
+    assert!(!read.to_string().contains("launch code"));
+    assert!(result(4)["note"].as_str().unwrap().contains("read_forum"));
+    assert!(!asked.iter().any(|r| r.to_string().contains("launch code")));
 }
