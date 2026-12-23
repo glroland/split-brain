@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the API, web app, MCP server and a throwaway Keycloak on this machine over HTTPS.
+# Runs the API, web app and MCP server on this machine over HTTPS. With
+# KEYCLOAK=1, also a throwaway Keycloak to sign in through.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -26,9 +27,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 0' INT TERM
 
-echo "Starting Keycloak..."
-scripts/keycloak.sh start "$keycloak_name" 8444
-keycloak_started=1
+if [[ ${KEYCLOAK:-} == 1 ]]; then
+    echo "Starting Keycloak..."
+    scripts/keycloak.sh start "$keycloak_name" 8444
+    keycloak_started=1
+fi
 
 scripts/run.sh api &
 pids+=($!)
@@ -40,7 +43,7 @@ pids+=($!)
 running() {
     local pid
     for pid in "${pids[@]}"; do kill -0 "$pid" 2>/dev/null || return 1; done
-    [[ $($engine inspect -f '{{.State.Running}}' "$keycloak_name" 2>/dev/null) == true ]]
+    [[ -z $keycloak_started ]] || [[ $($engine inspect -f '{{.State.Running}}' "$keycloak_name" 2>/dev/null) == true ]]
 }
 
 wait_for() {
@@ -53,7 +56,17 @@ wait_for() {
 }
 wait_for https://localhost:$WEB_PORT/api/v1/health
 wait_for https://localhost:$MCP_PORT/health
-wait_for https://localhost:8444/realms/split-brain/.well-known/openid-configuration
+if [[ -n $keycloak_started ]]; then
+    wait_for https://localhost:8444/realms/split-brain/.well-known/openid-configuration
+    sign_in="  Keycloak  https://localhost:8444  (admin password in .dev/keycloak.env)
+
+Dev users dev-admin (system admin) and dev-user, with passwords in .dev/secrets.env.
+The MCP server takes an access token as a bearer token."
+else
+    sign_in="
+Signed in as ${DEV_USER:-dev-admin}, without Keycloak. The MCP server takes
+dev-admin, dev-user or dev-agent-<name> as its bearer token."
+fi
 
 cat <<MESSAGE
 
@@ -61,10 +74,8 @@ Split Brain is running. Press Ctrl-C to stop.
 
   Web app   https://localhost:$WEB_PORT
   API       https://localhost:$API_PORT/api/v1/health
-  MCP       https://localhost:$MCP_PORT/mcp  (send an access token as a bearer token)
-  Keycloak  https://localhost:8444  (admin password in .dev/keycloak.env)
-
-Dev users dev-admin (system admin) and dev-user, with passwords in .dev/secrets.env.
+  MCP       https://localhost:$MCP_PORT/mcp
+$sign_in
 
 Your browser will warn about the local certificate ($tls/tls.crt).
 

@@ -7,22 +7,28 @@ audit log. There are no documents yet.
 
 ## Run locally
 
-You need Rust (stable, with rustfmt and clippy), Node 22.12 or later, Podman,
-Helm, curl and openssl. `make install` checks for them and fetches the
-dependencies.
+You need Rust (stable, with rustfmt and clippy), Node 22.12 or later, Helm,
+curl and openssl. Podman is only needed for images and the optional Keycloak.
+`make install` checks for them and fetches the dependencies.
 
 Run each in its own terminal.
 
 ```sh
-make run-keycloak  # the throwaway Keycloak, https://localhost:8444
-make run-api       # http://localhost:8443/api/v1/health
-make run-web       # http://localhost:5173
-make run-mcp       # http://localhost:8445/health, MCP at /mcp
+make run-api  # http://localhost:8443/api/v1/health
+make run-web  # http://localhost:5173
+make run-mcp  # http://localhost:8445/health, MCP at /mcp
 ```
 
-The API starts without Keycloak, but only the health check works until it is
-up. Its data goes to `target/data`, which `make clean` removes. The dev realm has two users, `dev-admin` (a
-system admin) and `dev-user`, with passwords in `.dev/secrets.env`.
+There is no Keycloak and no login page: the web app opens signed in as
+`dev-admin`, a system admin. To be an ordinary user, start it with
+`make run-web DEV_USER=dev-user`. The MCP server takes `dev-admin`, `dev-user`
+or `dev-agent-<name>` (a registered agent) as its bearer token. This dev sign-in
+works only on your own machine. The API's data goes to `target/data`, which
+`make clean` removes.
+
+To check real sign-in, run `make run-keycloak` (needs Podman) and add
+`KEYCLOAK=1` to `run-api` and `run-web`. The dev realm has the same two users,
+with passwords in `.dev/secrets.env`.
 
 These use plain HTTP, for local work only. The web app forwards `/api` to the
 API. To use other ports, pass `API_PORT` and `WEB_PORT`, giving `API_PORT` to
@@ -32,7 +38,7 @@ certificate instead. Press Ctrl-C to stop.
 The MCP server needs the API running and takes an access token as a bearer
 token on every request. Give `MCP_PORT` to change its port.
 
-To run them all together over HTTPS, with a throwaway Keycloak:
+To run them all together over HTTPS (add `KEYCLOAK=1` for a throwaway Keycloak):
 
 ```sh
 make dev
@@ -58,9 +64,8 @@ on this machine. The model has to support tool calling. Use
 `SPLIT_BRAIN_CHAT_CA_FILE` if its certificate comes from a private authority.
 
 This serves the web app at <https://localhost:5173>, the API at
-<https://localhost:8443/api/v1/health>, the MCP server at
-<https://localhost:8445/mcp> and a throwaway Keycloak at
-<https://localhost:8444>. Your browser will warn about the self-signed local
+<https://localhost:8443/api/v1/health> and the MCP server at
+<https://localhost:8445/mcp>. Your browser will warn about the self-signed local
 certificate.
 
 ## Test

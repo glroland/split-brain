@@ -128,6 +128,9 @@ pub struct AuthConfig {
     pub max_token_lifetime: u64,
     /// The same for an agent's own token, which may live longer.
     pub max_agent_token_lifetime: u64,
+    /// Accept the fixed dev tokens instead of Keycloak's, for a developer
+    /// machine only. `from_env` allows it on a loopback address alone.
+    pub dev_sign_in: bool,
 }
 
 impl AuthConfig {
@@ -181,8 +184,26 @@ impl Config {
             }
         };
         let text = |name: &str| get(name).filter(|value| !value.is_empty());
-        let url = required_text(&text, "SPLIT_BRAIN_KEYCLOAK_URL")?;
-        let realm = required_text(&text, "SPLIT_BRAIN_KEYCLOAK_REALM")?;
+        let dev_sign_in = text("SPLIT_BRAIN_DEV_SIGN_IN").as_deref() == Some("true");
+        if dev_sign_in && !cfg!(debug_assertions) {
+            return Err(
+                "SPLIT_BRAIN_DEV_SIGN_IN needs a debug build; this is a release build".into(),
+            );
+        }
+        if dev_sign_in && !listen.ip().is_loopback() {
+            return Err(format!(
+                "SPLIT_BRAIN_DEV_SIGN_IN is for a developer machine: \
+                 SPLIT_BRAIN_LISTEN must be a loopback address, not {listen}"
+            ));
+        }
+        // The dev sign-in asks Keycloak nothing, but sign-ins are recorded
+        // against an issuer. The local Keycloak's keeps one set of users.
+        let keycloak = |name: &str, dev: &str| match text(name) {
+            None if dev_sign_in => Ok(dev.to_string()),
+            _ => required_text(&text, name),
+        };
+        let url = keycloak("SPLIT_BRAIN_KEYCLOAK_URL", "https://localhost:8444")?;
+        let realm = keycloak("SPLIT_BRAIN_KEYCLOAK_REALM", "split-brain")?;
         let seconds = |name: &str, default: u64| match text(name) {
             None => Ok(default),
             Some(value) => value
@@ -205,6 +226,7 @@ impl Config {
             ca_file: path("SPLIT_BRAIN_KEYCLOAK_CA_FILE"),
             max_token_lifetime,
             max_agent_token_lifetime,
+            dev_sign_in,
         };
         let backup = backup_from(&path, &text)?;
         let insecure = matches!(transport, Transport::InsecureHttp);
@@ -393,6 +415,29 @@ mod tests {
         }
     }
 
+    #[cfg(debug_assertions)]
+    #[test]
+    fn dev_sign_in_is_for_loopback_only_and_needs_no_keycloak() {
+        let load = |listen: Option<&str>| {
+            Config::from_lookup(|name| match name {
+                "SPLIT_BRAIN_DATA_DIR" => Some("/data".into()),
+                "SPLIT_BRAIN_INSECURE_HTTP" | "SPLIT_BRAIN_DEV_SIGN_IN" => Some("true".into()),
+                "SPLIT_BRAIN_LISTEN" => listen.map(Into::into),
+                _ => None,
+            })
+        };
+        let config = load(Some("127.0.0.1:8443")).unwrap();
+        assert!(config.auth.dev_sign_in);
+        assert_eq!(
+            config.auth.issuer,
+            "https://localhost:8444/realms/split-brain"
+        );
+        for listen in [None, Some("0.0.0.0:8443"), Some("10.0.0.5:8443")] {
+            let error = load(listen).err().unwrap();
+            assert!(error.contains("SPLIT_BRAIN_DEV_SIGN_IN"), "{error}");
+        }
+    }
+
     #[test]
     fn auth_defaults_and_issuer() {
         let config = load(&[("SPLIT_BRAIN_INSECURE_HTTP", "true")]).unwrap();
@@ -400,6 +445,7 @@ mod tests {
             config.auth.issuer,
             "https://keycloak.example.com/realms/split-brain"
         );
+        assert!(!config.auth.dev_sign_in);
         assert_eq!(config.auth.audience, "split-brain-api");
         assert_eq!(config.auth.web_client, "split-brain-web");
         assert_eq!(config.auth.max_token_lifetime, 300);

@@ -21,6 +21,13 @@ const config = { keycloakUrl: "https://kc.test", realm: "r", clientId: "c", apiU
 beforeEach(() => vi.clearAllMocks());
 
 describe("createAuth", () => {
+  it("uses a dev token without going to Keycloak", async () => {
+    const auth = createAuth({ ...config, devToken: "dev-admin" });
+    await auth.start();
+    expect(await auth.token()).toBe("dev-admin");
+    expect(manager.signinRedirect).not.toHaveBeenCalled();
+  });
+
   it("uses the login code once, however often start is called", async () => {
     history.replaceState(null, "", "/?code=abc&state=def");
     const auth = createAuth(config);

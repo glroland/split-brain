@@ -21,7 +21,7 @@ help:
 	@echo "make run-web      run the web app locally over plain HTTP (port $(WEB_PORT))"
 	@echo "make run-mcp      run the MCP server locally over plain HTTP (port $(MCP_PORT)), against a running API"
 	@echo "make run-keycloak run only the throwaway Keycloak (port 8444)"
-	@echo "make dev          run the API, web app and MCP server, plus a throwaway Keycloak"
+	@echo "make dev          run the API, web app and MCP server, without Keycloak (KEYCLOAK=1 adds it)"
 	@echo "make build        compile every module"
 	@echo "make test         lint and test every module and the chart"
 	@echo "make images       build the linux/amd64 container images"

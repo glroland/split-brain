@@ -116,4 +116,10 @@ expect 'key: ca.crt, path: service-ca.crt' 1
 
 refused "accepted an Ingress without a CA" "${k3s[@]}" --set tls.caSecret=
 
+# The dev sign-in, which takes no password, never reaches a cluster.
+for values in ocp k3s; do
+    ! grep -q DEV_SIGN_IN "$chart/values-$values.yaml" || fail "values-$values.yaml names the dev sign-in"
+done
+! grep -rq DEV_SIGN_IN "$chart/templates" || fail "the chart names the dev sign-in"
+
 echo "chart tests passed"

@@ -26,6 +26,7 @@ function devConfig(): Plugin {
             keycloakUrl: process.env.SPLIT_BRAIN_DEV_KEYCLOAK_URL ?? "https://localhost:8444",
             realm: process.env.SPLIT_BRAIN_DEV_KEYCLOAK_REALM ?? "split-brain",
             clientId: "split-brain-web",
+            devToken: process.env.SPLIT_BRAIN_DEV_TOKEN,
           }),
         );
       });

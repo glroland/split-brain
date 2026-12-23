@@ -75,6 +75,11 @@ impl FromRequestParts<Shared> for Caller {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Shared) -> Result<Self, ApiError> {
+        // Dev tokens are no secret. Refusing other host names stops a web page
+        // that points its own name at this machine from using them.
+        if state.verifier.config().dev_sign_in && !is_local_host(parts) {
+            return Err(ApiError::Forbidden);
+        }
         let token = parts
             .headers
             .get(header::AUTHORIZATION)
@@ -116,6 +121,24 @@ impl FromRequestParts<Shared> for Caller {
         }
         Ok(caller)
     }
+}
+
+/// Whether the request was addressed to this machine by a loopback name.
+fn is_local_host(parts: &Parts) -> bool {
+    // HTTP/2 names the host in the address, HTTP/1 in a header.
+    let host = parts.uri.authority().map(|a| a.as_str()).or_else(|| {
+        parts
+            .headers
+            .get(header::HOST)
+            .and_then(|value| value.to_str().ok())
+    });
+    host.is_some_and(|host| {
+        let name = match host.rsplit_once(':') {
+            Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+            _ => host,
+        };
+        matches!(name, "localhost" | "127.0.0.1" | "[::1]")
+    })
 }
 
 /// A JSON body whose faults are answered as problem details.

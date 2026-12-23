@@ -17,6 +17,11 @@ export interface Auth {
  * Keycloak, so it alone goes in sessionStorage and is deleted on return.
  */
 export function createAuth(config: Config): Auth {
+  const { devToken } = config;
+  if (devToken) {
+    // Local development without Keycloak: there is nothing to sign in to.
+    return { start: async () => {}, token: async () => devToken, signOut: async () => {} };
+  }
   const manager = new UserManager({
     authority: `${config.keycloakUrl}/realms/${config.realm}`,
     client_id: config.clientId,

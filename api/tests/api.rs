@@ -986,3 +986,37 @@ async fn a_database_from_a_newer_release_is_refused() {
     assert!(error.contains("newer"), "{error}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(debug_assertions)]
+#[tokio::test]
+async fn dev_sign_in_takes_fixed_tokens_from_this_machine_only() {
+    let realm = common::Realm::start().await;
+    let real = realm.system_admin();
+    let mut settings = common::config(&realm, &common::temp_dir("dev-sign-in"));
+    settings.auth.dev_sign_in = true;
+    let api = common::Api::start_settings(realm, settings).await;
+
+    let (status, me) = api.get("/me", "dev-admin").await;
+    assert_eq!(
+        (status, &me["system_admin"]),
+        (StatusCode::OK, &json!(true))
+    );
+    let (status, me) = api.get("/me", "dev-user").await;
+    assert_eq!(
+        (status, &me["system_admin"]),
+        (StatusCode::OK, &json!(false))
+    );
+    // An agent still has to be registered.
+    let (status, _) = api.get("/me", "dev-agent-test").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let body = json!({ "name": "test" });
+    let (status, _) = api.post("/agents", "dev-admin", body).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = api.get("/me", "dev-agent-test").await;
+    assert_eq!(status, StatusCode::OK);
+    // Real tokens and made-up ones are refused.
+    for token in [real.as_str(), "dev-root", "dev-agent-"] {
+        let (status, _) = api.get("/me", token).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{token}");
+    }
+}

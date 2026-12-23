@@ -93,6 +93,10 @@ impl Verifier {
 
     pub async fn verify(&self, token: &str) -> Result<Claims, ApiError> {
         let invalid = |why: &'static str| ApiError::Unauthorized(why);
+        #[cfg(debug_assertions)]
+        if self.config.dev_sign_in {
+            return dev_claims(token, &self.config).ok_or_else(|| invalid("not a dev token"));
+        }
         let header = decode_header(token).map_err(|_| invalid("malformed token"))?;
         if !ALGORITHMS.contains(&header.alg) {
             return Err(invalid("unsupported signing algorithm"));
@@ -187,6 +191,45 @@ impl Verifier {
             );
             ApiError::Unauthorized("unknown signing key")
         })
+    }
+}
+
+/// Who a dev token stands for: `dev-admin`, `dev-user` or `dev-agent-<name>`.
+/// The two people match the dev realm's users, so their roles carry over.
+/// Compiled into debug builds only, so a released binary cannot do this.
+#[cfg(debug_assertions)]
+fn dev_claims(token: &str, config: &AuthConfig) -> Option<Claims> {
+    let person = |sub: &str| Claims {
+        sub: sub.into(),
+        exp: 0,
+        iat: None,
+        azp: Some(config.web_client.clone()),
+        email: Some(format!("{token}@example.com")),
+        email_verified: Some(true),
+        preferred_username: Some(token.into()),
+        resource_access: HashMap::new(),
+    };
+    match token {
+        "dev-admin" => {
+            let mut claims = person("a9188ee4-52d3-4751-a92c-55cdfd98d083");
+            let roles = vec![SYSTEM_ADMIN_ROLE.to_string()];
+            claims
+                .resource_access
+                .insert(config.audience.clone(), ClientRoles { roles });
+            Some(claims)
+        }
+        "dev-user" => Some(person("c7ae3bfa-ceec-4b05-8621-bac07c2d8700")),
+        _ => {
+            let name = token.strip_prefix("dev-agent-").filter(|n| !n.is_empty())?;
+            let client = format!("{AGENT_CLIENT_PREFIX}{name}");
+            Some(Claims {
+                preferred_username: Some(format!("service-account-{client}")),
+                azp: Some(client),
+                email: None,
+                email_verified: None,
+                ..person(token)
+            })
+        }
     }
 }
 
