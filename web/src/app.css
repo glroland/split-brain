@@ -634,7 +634,7 @@ main .markdown h3 {
   margin-top: 1.5rem;
 }
 
-.editor:not([data-language="markdown"]) .cm-content {
+.editor:not([data-language="markdown"]) :is(.cm-content, .cm-gutters) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.9em;
 }
@@ -703,6 +703,13 @@ main .markdown h3 {
   color: var(--text);
 }
 
+/* CodeMirror's gutters are light grey unless told otherwise. */
+.editor .cm-editor .cm-gutters {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-right: 1px solid var(--border);
+}
+
 .editor .cm-editor.cm-focused {
   outline: none;
 }
@@ -723,6 +730,11 @@ main .markdown h3 {
 .editor .cm-selectionBackground,
 .editor .cm-focused .cm-selectionBackground {
   background: color-mix(in srgb, var(--accent) 35%, transparent) !important;
+}
+
+/* With no preview beside it (code and plain text), the editor has the whole row. */
+.panes > .editor:only-child {
+  grid-column: 1 / -1;
 }
 
 /* Visual mode is one pane and reads like the finished page. */

@@ -13,7 +13,7 @@ import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { lintGutter } from "@codemirror/lint";
 import { foldGutter, foldKeymap, indentOnInput, StreamLanguage, syntaxHighlighting, bracketMatching } from "@codemirror/language";
 import { type Extension, Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { lazy, Suspense, useEffect, useImperativeHandle, useRef } from "react";
 import { codeHighlight } from "./highlight";
 import { formatJson, problemMarks } from "./lint";
@@ -232,6 +232,8 @@ function CodeEditor({ ref, initialValue, language = "markdown", from, onChange, 
         doc: initialValue,
         extensions: [
           history(),
+          // Before the language, so the numbers sit left of its gutters.
+          lineNumbers(),
           syntax.current.of(syntaxFor(language)),
           EditorView.lineWrapping,
           // Pasted and dropped images become documents beside the page.

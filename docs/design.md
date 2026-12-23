@@ -465,7 +465,7 @@ A single-page app that uses only the public REST API. It is TypeScript and React
 | Browse | `browse/<folder>`, `doc/<id>` | Folder page, document view (by type), backlinks, tags, create documents and folders, move, delete, replace a file |
 | New | `new?folder=` | Quick document: name, type, folder and editor on one page |
 | Upload | `upload?folder=` | A large drop box and a Choose files button, adding each file as a document in the folder |
-| Edit | `edit/<id>` | Markdown: visual or raw view, `[[` link autocomplete. Every other text type: the code editor, with syntax where one exists. Autosave after a pause |
+| Edit | `edit/<id>` | Markdown: visual or raw view, `[[` link autocomplete. Every other text type: the code editor, with syntax where one exists. The code editor, raw markdown included, numbers its lines in a left margin. Autosave after a pause |
 | History | `history/<id>` | Revisions, differences, restore |
 | Search | `search?q=&tag=…` | Words plus filters, within the current domain; the filters are in the address |
 | Trash | `trash` | Restore, or permanently remove if you are a domain admin. Reached from the Trash Can row at the foot of the tree |
