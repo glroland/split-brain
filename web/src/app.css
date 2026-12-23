@@ -253,9 +253,9 @@ hr {
   max-width: 18rem;
   margin-left: 0.25rem;
   padding: 0.25rem 0.7rem;
-  border-color: color-mix(in srgb, var(--violet) 45%, var(--border-strong));
+  border: 1px dashed color-mix(in srgb, var(--violet) 30%, var(--border));
   border-radius: 8px;
-  background: var(--selected);
+  background: none;
   font-size: 0.9rem;
   font-weight: 700;
 }
