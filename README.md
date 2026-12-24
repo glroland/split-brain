@@ -175,8 +175,9 @@ images to the node: it downloads the tarballs that build archived in Jenkins
    those.
 2. In each cluster, a system admin registers `<name>` under System, Agents, and
    a domain admin grants it read or read-write on the domain's Members screen.
-3. Copy the client secret from its Credentials tab in Keycloak to
-   `~/.config/split-brain/<name>.secret`, readable only by you (`chmod 600`).
+3. The script saves each client secret in `target/secrets/<name>.secret`,
+   which git ignores and `make clean` deletes. For an agent on this machine,
+   move it to `~/.config/split-brain/<name>.secret`.
 
 Your own agents ask Keycloak for a token with the client credentials grant, send
 it as a bearer token, and ask again when it expires.

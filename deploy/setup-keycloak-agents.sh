@@ -10,8 +10,11 @@
 # both. Run setup-keycloak.sh first; the realm and split-brain-api must be there.
 #
 # Needs a Keycloak admin who may manage the realm. The password is not echoed,
-# and neither it nor the token is put on a command line. Client secrets are not
-# shown: copy them from the admin console.
+# and neither it nor the token is put on a command line.
+#
+# Each client's secret is saved, not shown, in target/secrets/<name>.secret,
+# readable only by you. git ignores target/ and `make clean` deletes it, so
+# move the secrets to where they are kept.
 #
 # Settings may be given as environment variables to skip questions:
 # KEYCLOAK_URL, KEYCLOAK_REALM, KEYCLOAK_ADMIN_REALM, KEYCLOAK_ADMIN_USER.
@@ -39,12 +42,24 @@ sign_in
 
 [[ -n $(client_id split-brain-api) ]] || die "there is no split-brain-api client; run setup-keycloak.sh first"
 
+secrets=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/target/secrets
+mkdir -p "$secrets"
+chmod 700 "$secrets"
+
 for agent in "${agents[@]}"; do
     client "split-brain-agent-$agent" "{$off, \"publicClient\": false, \"serviceAccountsEnabled\": true,
         \"fullScopeAllowed\": false, \"attributes\": {\"access.token.lifespan\": \"28800\"}}"
-    audience "$(client_id "split-brain-agent-$agent")"
+    id=$(client_id "split-brain-agent-$agent")
+    audience "$id"
+    must GET "realms/$realm/clients/$id/client-secret"
+    secret=$(jq -er '.value | select(. != "")' "$work/out") \
+        || die "Keycloak gave no secret for split-brain-agent-$agent"
+    # umask is 077 since sign_in; chmod corrects a file that was already there.
+    printf '%s\n' "$secret" >"$secrets/$agent.secret"
+    chmod 600 "$secrets/$agent.secret"
 done
+unset secret
 
 echo
-echo "Done. For each agent: copy its secret from the client's Credentials tab,"
-echo "then register it in split-brain (System, Agents) on each cluster."
+echo "Done. The secrets are in $secrets"
+echo "Register each agent in split-brain (System, Agents) on each cluster."
