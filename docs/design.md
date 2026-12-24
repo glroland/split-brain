@@ -235,7 +235,7 @@ The commit names the actor as author, with trailers for document ID, change type
 
 Keycloak says who is calling, and the API decides what they may do. The API needs no administrative access to Keycloak.
 
-`deploy/setup-keycloak.sh` sets these up in a realm (no groups are needed):
+`deploy/setup-keycloak.sh` sets these up in a realm (no groups are needed), except the agents' clients, which `deploy/setup-keycloak-agents.sh` makes:
 
 | Keycloak client | Kind | Used by |
 | --- | --- | --- |
@@ -257,7 +257,7 @@ The API checks each token's signature, issuer, audience and expiry. It refuses a
 - **Users (step 11).** Keycloak gives a person a different `sub` in every realm, so `system.db` keeps users (our ID and verified email) and their sign-ins (issuer and `sub`). A known sign-in needs no email. A new one with a verified email is linked to the user holding that address, if that user has no active sign-in from the same issuer; so a realm move needs no work, and a second account with the same address in one realm gets nothing. For an account made anew in the same realm, a system admin uses *Reset sign-in* on the System screen's Users tab, which turns the old sign-ins off (they still name the person in history). A new user's ID is the `sub` they first came with. Without a verified email nothing is recorded, and the web app warns that roles given by email will not apply.
   - *Upgrading:* once, every `sub` already holding a role becomes a user ID, so no history is rewritten. Where one address holds two, the newest is the user. A `sub` first seen afterwards is linked like any new sign-in, and history under it (`GET /me` lists these as `actors`, and the change list's author filter includes them) counts as the same person's.
   - *Trust:* linking by email trusts the configured realm to verify addresses. Whoever runs that realm can take over any account, as they already could by setting `sub`.
-- **Moving to another realm:** run `deploy/setup-keycloak.sh` against it (agents and apps keep their names and get new secrets); give yourself the system admin role; make sure each person's email is verified; change `keycloak.url` and the realm in the cluster's values file; deploy. Take a backup first.
+- **Moving to another realm:** run `deploy/setup-keycloak.sh` and then `deploy/setup-keycloak-agents.sh` against it (agents and apps keep their names and get new secrets); give yourself the system admin role; make sure each person's email is verified; change `keycloak.url` and the realm in the cluster's values file; deploy. Take a backup first.
 - **Agents:** a system admin registers the agent's client ID, then domain admins grant it read or read/write. An agent is never granted domain admin.
 - **Acting for a user:** when a registered app signs a user in, it gets the lower of the app's role and the user's role, ordered read < read/write < domain admin. The web app is the only client that gets the user's full role. Unregistered apps are refused.
 - **Last domain admin:** may be removed. A system admin can always assign roles, so nobody is locked out.
