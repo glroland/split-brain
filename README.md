@@ -68,6 +68,46 @@ This serves the web app at <https://localhost:5173>, the API at
 <https://localhost:8445/mcp>. Your browser will warn about the self-signed local
 certificate.
 
+## Import from OneNote
+
+`split-brain-import` copies your OneNote notebooks into one domain as
+unreviewed documents. It runs on your own machine and only reads from OneNote.
+The [design](docs/design.md) says what is and is not brought across.
+
+First, in the web app, make a domain for a trial, register the agent `onenote`
+and give it read/write on that domain.
+
+Fetch one section into a folder outside any git repository:
+
+```sh
+cargo run --release --manifest-path import/Cargo.toml -- \
+    fetch --dir ~/onenote-import --section "My section"
+```
+
+It asks for an access token: sign in at
+[Graph Explorer](https://developer.microsoft.com/en-us/graph/graph-explorer)
+with your Microsoft account, allow `Notes.Read`, and copy the token from the
+*Access token* tab. It asks again when the token expires. Allow nothing more
+than that, and remove Graph Explorer's access to your account when you are done.
+
+Look through `~/onenote-import` and its `report.md`, then upload. Against
+`make run-api`:
+
+```sh
+SPLIT_BRAIN_IMPORT_API_URL=http://localhost:8443 SPLIT_BRAIN_INSECURE_HTTP=true \
+SPLIT_BRAIN_IMPORT_TOKEN=dev-agent-onenote \
+cargo run --release --manifest-path import/Cargo.toml -- \
+    upload --dir ~/onenote-import --domain Trial
+```
+
+The dev sign-in works only with a debug build of the API, which `make run-api`
+is. For a cluster, set `SPLIT_BRAIN_IMPORT_API_URL` to the API's `https://`
+address, `SPLIT_BRAIN_KEYCLOAK_URL` and `SPLIT_BRAIN_KEYCLOAK_REALM`, create
+the Keycloak client `split-brain-agent-onenote`, and put its secret in
+`~/.config/split-brain/onenote.secret`.
+
+The folder holds your notes unencrypted, so delete it when you are done.
+
 ## Test
 
 ```sh

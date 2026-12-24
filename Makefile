@@ -5,7 +5,7 @@ ENGINE   ?= podman
 REGISTRY ?= registry.example.com
 PROJECT  ?= split-brain
 CHART    := deploy/helm/split-brain
-MODULES  := api web mcp
+MODULES  := api web mcp import
 # The modules that ship as container images.
 IMAGE_MODULES := api web mcp
 API_PORT ?= 8443
@@ -41,6 +41,7 @@ install:
 	@cargo fmt --version >/dev/null && cargo clippy --version >/dev/null || { echo "Run: rustup component add rustfmt clippy" >&2; exit 1; }
 	cd api && cargo fetch --locked
 	cd mcp && cargo fetch --locked
+	cd import && cargo fetch --locked
 	cd web && npm ci --no-audit --no-fund
 
 build lint:

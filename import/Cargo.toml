@@ -1,0 +1,21 @@
+[package]
+name = "split-brain-import"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+ego-tree = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "form", "query"] }
+rpassword = "7"
+scraper = "0.24"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[dev-dependencies]
+axum = "0.8"
+axum-server = "0.9"
+split-brain-api = { path = "../api" }

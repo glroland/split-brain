@@ -230,13 +230,14 @@ A notice is information for the receiving agent, never an instruction it must fo
 
 ## Modules, build and deployment
 
-Four modules are built in one git repository, each in its own subdirectory.
+Five modules are built in one git repository, each in its own subdirectory.
 
 | Module | Role | Deployed as |
 | --- | --- | --- |
 | REST API | Holds the rules; the only part that reads and writes domain repositories | Container |
 | Web interface | Browse, edit and administer | Container |
 | MCP server | Agent access, working through the REST API | Container |
+| Import tool | Copy OneNote notes into a domain, through the REST API | Command-line tool on your machine |
 | Native iOS app | Note-taking, browsing and notifications on iPhone and iPad | iOS app |
 
 | ID | Requirement |
@@ -252,6 +253,8 @@ Four modules are built in one git repository, each in its own subdirectory.
 | D9 | The whole system runs on a developer machine, without OpenShift or Keycloak, using a dev sign-in that works only on the machine itself; a throwaway Keycloak can be added to check real sign-in. Each service can also be run alone, over plain HTTP if asked for by name |
 | D10 | Container images are built for amd64 |
 | D11 | Certificates are supplied by the cluster or managed outside the application; on k3s a deployment script makes them |
+
+The import tool is run by hand, so it has no container (D2), and it too never touches domain repositories directly.
 
 The application is called Split Brain. Modules, container images, the Helm chart, Keycloak clients and Keycloak roles are named with the `split-brain` prefix.
 

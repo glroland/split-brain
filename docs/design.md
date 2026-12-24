@@ -454,6 +454,50 @@ Problems found before the model is asked (no token, wrong client, no access, cha
 - **The model.** One call without tools, through the chat's endpoint. The system prompt says the page is untrusted data and must be converted, never obeyed, and asks for the author's own words, a `# ` title and markdown only. A code fence around the whole answer is removed. The result is only a preview and is sanitised when shown like any markdown (F51), so a page that tries to steer the model can at worst make a poor draft the person sees before saving.
 - **Not built:** pages that need JavaScript to show their text, PDFs, pages behind a sign-in, a host allow-list for internal wikis, and rate limits (F49).
 
+## OneNote import (step 16)
+
+`split-brain-import` is a command-line tool, run on your own machine, that copies OneNote notebooks into one domain as unreviewed markdown documents (F70). It only reads from OneNote, and it writes to Split Brain through the REST API like any other client (D4).
+
+**A tool, not part of the server.** The Microsoft sign-in and its tokens stay on your machine, and the server needs no new route, secret, outbound connection or ingress change. It is a new Rust crate in `import/`, a fifth module.
+
+**Signing in.**
+
+- **Microsoft:** a personal account, with no app of your own to register. You sign in to [Graph Explorer](https://developer.microsoft.com/en-us/graph/graph-explorer), Microsoft's own web tool, allow `Notes.Read`, copy its access token and paste it at the tool's hidden prompt. The token is kept in memory only. It expires (expected after about an hour; the trial will show), so the tool then stops and asks for a new one, and carries on where it was. A long import means several pastes. A pasted token can do whatever you have allowed Graph Explorer to do, so allow nothing beyond reading notes, and remove its access in your Microsoft account afterwards.
+- **Split Brain:** an agent of its own, `split-brain-agent-onenote`, with read/write on the target domain only. History then shows what the import wrote. Its secret is read from the environment. Locally it is `dev-agent-onenote`.
+
+**Two stages,** so that you can check the result before anything is saved, and an interrupted run carries on:
+
+1. `split-brain-import fetch` downloads pages, images and attachments, converts them, and writes them to a folder you name, with a report. That folder holds your notes unencrypted: it is created readable only by you, must be outside this repository, and you delete it when done.
+2. `split-brain-import upload` creates the documents from that folder.
+
+`fetch --section <name>` takes one section, for a trial.
+
+**Layout.** `<base folder>/<notebook>/<section group>/<section>/<page>.md`, with a page's images and attachments in `<page>.assets/` beside it and linked relatively. Characters not allowed in paths are replaced, and pages with the same name get a number. Subpages stay in the section's folder, with their parent kept in the header.
+
+**Metadata.** The page title, `status: unreviewed`, `source: onenote`, the reason "OneNote import", and the fields `onenote_id`, `onenote_created`, `onenote_modified` and, for a subpage, `onenote_parent`. `created` and `updated` remain the import time, since the API sets them.
+
+**Conversion** is by fixed rules, with no language model, so no note leaves your machine except for your own Split Brain.
+
+| In OneNote | In markdown |
+| --- | --- |
+| Headings, lists, tables, links, bold and italic | The markdown equivalent; a table nested in a cell becomes text |
+| To-do tags | `- [ ]` and `- [x]` |
+| Other tags | Dropped, and counted in the report |
+| Boxes placed freely on the page | Joined top to bottom, then left to right |
+| Images and attached files | Separate documents, with only the import's reason (no status or source); over 25 MB they are skipped and listed |
+| Links to other imported pages | Relative links; to pages not imported they stay as they are |
+| Ink and handwriting | Not imported. A page is listed where OneNote says it left ink out; the trial will show how reliable that is |
+
+**Throttling.** Microsoft allows about 400 requests an hour and 120 a minute for each user. A page costs one request, plus one for each image or attachment, so 1,000 pages with one image each take about five hours. The tool paces itself, waits after a `429` (which gives no retry time) and records what it has fetched, so a run can be stopped and started.
+
+**Running it again.** The folder keeps a list of what has been fetched and uploaded, and neither is repeated. Nothing already in Split Brain is overwritten: a taken path is reported and left alone, and a page changed in OneNote since its import is only listed.
+
+**Secrets (F50).** Old notes may hold passwords. The tool never confirms a secret warning by itself: it leaves the page out and lists it with the line numbers. You edit the copy in the folder, or name the page in `upload --confirm-secrets <file>`. Images and attachments that are not text are not checked.
+
+**Tests** run against a stand-in for Microsoft's API with made-up pages, so none needs a Microsoft account or holds real notes.
+
+**Not built:** import from the web app, keeping the two in step, writing to OneNote, `.one` and `.onepkg` files, handwriting, and bulk clean-up (F71, a later step of phase 1c). Until F71 exists there is no way to undo a whole import at once, so try it in a domain made for the trial.
+
 ## Web app
 
 A single-page app that uses only the public REST API. It is TypeScript and React, with Milkdown and CodeMirror 6 for editing (see Visual and raw views), `markdown-it` and DOMPurify for display, and `oidc-client-ts` for sign-in. It has a small router of its own and no state library.
@@ -659,3 +703,4 @@ Each step ends with something deployed to dev/test and tested. Requirement numbe
 | 13 | Forums: the `forum` type with posts, replies and flag-only deletion hidden from everyone but a domain admin's web view; the MCP forum tools; type badges in the tree; the New split button. Local testing only, no container or chart work yet | F93–F97 |
 | 14 | Import a web page as markdown (`POST …/import-url`, Import from URL in the New menu). Local testing only, no container or chart work yet | F98 |
 | 15 | Recent changes on the top folder's page, and newest-first updates. Local testing only, no container or chart work yet | F100 |
+| 16 | OneNote import: the `split-brain-import` command-line tool. Local testing only, no container or chart work | F70 |
