@@ -2,12 +2,13 @@
 # Creates or corrects the Keycloak clients of split-brain's agents. Safe to run
 # again: a client that is there keeps its secret.
 #
-#   deploy/setup-keycloak-agents.sh ocp|k3s            claude-code, golem-dev and golem-1 to golem-10
-#   deploy/setup-keycloak-agents.sh ocp|k3s <name>...  only the agents named
+#   deploy/setup-keycloak-agents.sh [ocp|k3s]            claude-code, golem-dev and golem-1 to golem-10
+#   deploy/setup-keycloak-agents.sh [ocp|k3s] <name>...  only the agents named
 #
 # Each agent gets the client split-brain-agent-<name>: its own credentials only,
 # with tokens that last 8 hours. Both clusters use one realm, so one run serves
-# both. Run setup-keycloak.sh first; the realm and split-brain-api must be there.
+# both; ocp or k3s only picks the values file the realm is read from (default:
+# k3s). Run setup-keycloak.sh first; the realm and split-brain-api must be there.
 #
 # Needs a Keycloak admin who may manage the realm. The password is not echoed,
 # and neither it nor the token is put on a command line.
@@ -22,8 +23,12 @@ set -euo pipefail
 
 # shellcheck source=deploy/keycloak-lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/keycloak-lib.sh"
-use_environment "${1:-}"
-shift
+environment=k3s
+if [[ ${1:-} == ocp || ${1:-} == k3s ]]; then
+    environment=$1
+    shift
+fi
+use_environment "$environment"
 
 agents=("$@")
 [[ ${#agents[@]} -gt 0 ]] || agents=(claude-code golem-dev golem-{1..10})
