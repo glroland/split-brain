@@ -170,9 +170,8 @@ images to the node: it downloads the tarballs that build archived in Jenkins
 ### Agents
 
 1. Run `deploy/setup-keycloak-agents.sh`. It makes the clients
-   `split-brain-agent-<name>`, whose tokens last 8 hours, for `claude-code`,
-   `golem-dev` and `golem-1` to `golem-10`. Name agents after the environment to set up only
-   those.
+   `split-brain-agent-<name>`, whose tokens last 8 hours, for `claude-code`.
+   Name agents after the environment to set up those instead.
 2. In each cluster, a system admin registers `<name>` under System, Agents, and
    a domain admin grants it read or read-write on the domain's Members screen.
 3. The script saves each client secret in `target/secrets/<name>.secret`,

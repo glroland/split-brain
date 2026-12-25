@@ -2,7 +2,7 @@
 # Creates or corrects the Keycloak clients of split-brain's agents. Safe to run
 # again: a client that is there keeps its secret.
 #
-#   deploy/setup-keycloak-agents.sh [ocp|k3s]            claude-code, golem-dev and golem-1 to golem-10
+#   deploy/setup-keycloak-agents.sh [ocp|k3s]            claude-code
 #   deploy/setup-keycloak-agents.sh [ocp|k3s] <name>...  only the agents named
 #
 # Each agent gets the client split-brain-agent-<name>: its own credentials only,
@@ -31,7 +31,7 @@ fi
 use_environment "$environment"
 
 agents=("$@")
-[[ ${#agents[@]} -gt 0 ]] || agents=(claude-code golem-dev golem-{1..10})
+[[ ${#agents[@]} -gt 0 ]] || agents=(claude-code)
 for agent in "${agents[@]}"; do
     [[ $agent =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && ${#agent} -le 40 ]] \
         || die "an agent name is lower case letters and digits, joined by single hyphens, up to 40 characters: $agent"
